@@ -1,0 +1,31 @@
++ git clone -q --no-local /home/user /var/tmp/resumelens-revision.rPDWbq/source
++ cd /var/tmp/resumelens-revision.rPDWbq/source
++ trap 'sudo docker compose -p resumelens-revision down --volumes >/dev/null 2>&1 || true' EXIT
+++ git status --porcelain
++ test -z ''
++ git rev-parse --short HEAD
+134d2bf
++ sudo docker compose config --quiet
++ HOST_PORT=8081
++ sudo --preserve-env=HOST_PORT docker compose --progress quiet -p resumelens-revision up --build -d --wait --wait-timeout 100
++ sudo docker compose -p resumelens-revision ps
+NAME                        IMAGE                     COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+resumelens-revision-web-1   resumelens-revision-web   "sh -c 'exec gunicor…"   web       15 seconds ago   Up 15 seconds (healthy)   127.0.0.1:8081->8000/tcp
++ curl -fsS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8081/health
+{"status":"ok"}
+
+HTTP 200
++ sudo docker compose -p resumelens-revision exec -T web id
+uid=10001(resumelens) gid=10001(resumelens) groups=10001(resumelens)
++ cd /home/user
++ RESUMELENS_URL=http://127.0.0.1:8081
++ npm --prefix tests/browser test
+
+> resumelens-browser-tests@1.0.0 test
+> node walkthrough.mjs
+
+Desktop demo, radar, rewrite comparison, PDF download, and server-side deletion: PASS
+Drag-and-drop PDF, real API upload, and keyword comparison: PASS
+Local Swagger UI renders the OpenAPI routes: PASS
+390 px touch viewport, no horizontal overflow, and no page errors: PASS
+++ sudo docker compose -p resumelens-revision down --volumes
