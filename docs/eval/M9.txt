@@ -1,0 +1,34 @@
++ git clone --quiet --no-local /home/user /var/tmp/resumelens-clean.0DCLUW/source
++ cd /var/tmp/resumelens-clean.0DCLUW/source
++ trap 'sudo docker compose -p resumelens-clean down --volumes >/dev/null 2>&1 || true' EXIT
+++ git status --porcelain
++ test -z ''
++ git rev-parse --short HEAD
+47c4d25
++ sudo docker compose config --quiet
++ sudo docker compose --progress quiet -p resumelens-clean build --no-cache
++ HOST_PORT=8081
++ sudo --preserve-env=HOST_PORT docker compose --progress quiet -p resumelens-clean up --build -d --wait --wait-timeout 100
++ sudo docker compose -p resumelens-clean ps
+NAME                     IMAGE                  COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+resumelens-clean-web-1   resumelens-clean-web   "sh -c 'exec gunicor…"   web       16 seconds ago   Up 15 seconds (healthy)   127.0.0.1:8081->8000/tcp
++ curl -fsS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8081/health
+{"status":"ok"}
+
+HTTP 200
++ sudo docker compose -p resumelens-clean exec -T web id
+uid=10001(resumelens) gid=10001(resumelens) groups=10001(resumelens)
++ sudo docker compose -p resumelens-clean exec -T web python --version
+Python 3.11.18
++ cd /home/user
++ RESUMELENS_URL=http://127.0.0.1:8081
++ npm --prefix tests/browser test
+
+> resumelens-browser-tests@1.0.0 test
+> node walkthrough.mjs
+
+Desktop demo, radar, rewrite comparison, PDF download, and server-side deletion: PASS
+Drag-and-drop PDF, real API upload, and keyword comparison: PASS
+Local Swagger UI renders the OpenAPI routes: PASS
+390 px touch viewport, no horizontal overflow, and no page errors: PASS
+++ sudo docker compose -p resumelens-clean down --volumes
