@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: resumelens
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: OPENAI_CHAT_MODEL
+        value: openai/gpt-oss-20b
+      - key: TRUST_PROXY
+        value: "0"

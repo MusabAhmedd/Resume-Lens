@@ -1,0 +1,6 @@
++ .venv/bin/python -m eval.run_eval --mode live --runs 3
+LIVE NOT RUN: GROQ_API_KEY is not configured. No provider calls were made.
++ result=2
++ echo exit=2
+exit=2
++ test 2 -eq 2

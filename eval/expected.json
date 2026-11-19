@@ -1,0 +1,12 @@
+{
+  "SAMPLE_resume_01.pdf": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_02.docx": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_03.pdf": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_04.docx": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_05.pdf": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_06.docx": {"label": "weak", "min": 0, "max": 60},
+  "SAMPLE_resume_07.pdf": {"label": "weak", "min": 0, "max": 60},
+  "SAMPLE_resume_08.docx": {"label": "weak", "min": 0, "max": 60},
+  "SAMPLE_resume_09.pdf": {"label": "weak", "min": 0, "max": 60},
+  "SAMPLE_resume_10.docx": {"label": "weak", "min": 0, "max": 60}
+}

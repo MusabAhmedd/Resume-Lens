@@ -1,0 +1,2 @@
+# Skills extraction · v1
+Extract explicit resume skills: technical (methods/languages), tools (software/platforms), and soft (demonstrated interpersonal/professional skills named in the text). Use verbatim short terms only; place each skill in one group. Rate how clearly the listed skills are relevant to the candidate's claimed role or experience. Do not treat a job description as evidence of candidate skills.

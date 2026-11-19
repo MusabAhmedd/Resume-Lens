@@ -1,0 +1,19 @@
++ sudo docker info --format '{{.ServerVersion}} {{.Driver}}'
+26.1.5+dfsg1 overlay2
++ sudo docker compose config --quiet
++ HOST_PORT=8081
++ sudo --preserve-env=HOST_PORT docker compose --progress quiet -p resumelens-smoke up --build -d --wait --wait-timeout 100
++ curl -fsS http://127.0.0.1:8081/health
+{"status":"ok"}
++ curl -fsS -X POST http://127.0.0.1:8081/api/demo/developing
++ .venv/bin/python -c 'import json,sys;x=json.load(sys.stdin); assert x["suggestions"]; print("Compose demo report and rewrites: OK")'
+Compose demo report and rewrites: OK
++ sudo docker compose -p resumelens-smoke exec -T web id
+uid=10001(resumelens) gid=10001(resumelens) groups=10001(resumelens)
++ sudo docker compose -p resumelens-smoke down
+ Container resumelens-smoke-web-1  Stopping
+ Container resumelens-smoke-web-1  Stopped
+ Container resumelens-smoke-web-1  Removing
+ Container resumelens-smoke-web-1  Removed
+ Network resumelens-smoke_default  Removing
+ Network resumelens-smoke_default  Removed

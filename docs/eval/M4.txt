@@ -1,0 +1,27 @@
++ .venv/bin/ruff check .
+All checks passed!
++ .venv/bin/ruff format --check .
+21 files already formatted
++ .venv/bin/python -m pytest -q
+..................................                                       [100%]
+34 passed in 0.71s
++ .venv/bin/python -m pytest -v tests/test_chains_mock.py
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0 -- /home/user/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/user
+configfile: pyproject.toml
+plugins: langsmith-0.15.0, anyio-4.16.0
+collecting ... collected 3 items
+
+tests/test_chains_mock.py::test_structured_pipeline_grounding_and_privacy PASSED [ 33%]
+tests/test_chains_mock.py::test_schema_and_truncated_json_retry_then_recover PASSED [ 66%]
+tests/test_chains_mock.py::test_schema_failure_returns_partial_review PASSED [100%]
+
+============================== 3 passed in 0.41s ===============================
++ .venv/bin/python -m flask --app app routes
+Endpoint      Methods  Rule                   
+------------  -------  -----------------------
+api.evaluate  POST     /api/evaluate          
+api.health    GET      /health                
+static        GET      /static/<path:filename>

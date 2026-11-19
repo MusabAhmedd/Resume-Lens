@@ -1,0 +1,5 @@
+*.pdf binary
+*.docx binary
+*.png binary
+docs/eval/*.txt -whitespace
+app/static/vendor/** -whitespace

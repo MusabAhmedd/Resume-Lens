@@ -1,0 +1,17 @@
++ .venv/bin/python -m pytest -q
+........................................                                 [100%]
+40 passed in 1.81s
++ .venv/bin/python -m eval.run_eval --mode rules
+RULES ONLY: no provider was used. Results do not measure live AI quality or variance.
+SAMPLE_resume_01.pdf strong scores=[98] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_02.docx strong scores=[98] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_03.pdf strong scores=[98] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_04.docx strong scores=[89] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_05.pdf strong scores=[89] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_06.docx weak scores=[22] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_07.pdf weak scores=[40] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_08.docx weak scores=[13] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_09.pdf weak scores=[40] range_pass=1/1 SD=NOT RUN
+SAMPLE_resume_10.docx weak scores=[35] range_pass=1/1 SD=NOT RUN
+Range checks: 10/10; strong > weak pairs: 25/25; partial live reports: 0
+Variance: NOT RUN (use --runs 3)

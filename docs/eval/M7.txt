@@ -1,0 +1,25 @@
++ curl -fsS http://127.0.0.1:8000/health
+{"status":"ok"}
++ .venv/bin/ruff check .
+All checks passed!
++ .venv/bin/ruff format --check .
+30 files already formatted
++ tests/browser/node_modules/.bin/prettier --check app/static/studio.css app/static/studio.js app/static/docs.css app/static/docs.js tests/browser/package.json tests/browser/walkthrough.mjs
+Checking formatting...
+All matched files use Prettier code style!
++ .venv/bin/python -m pytest -q
+........................................                                 [100%]
+40 passed in 1.29s
++ tesseract --version
++ sed -n 1p
+tesseract 5.5.0
++ CAPTURE=1
++ npm --prefix tests/browser test
+
+> resumelens-browser-tests@1.0.0 test
+> node walkthrough.mjs
+
+Desktop demo, radar, rewrite comparison, PDF download, and server-side deletion: PASS
+Drag-and-drop PDF, real API upload, and keyword comparison: PASS
+Local Swagger UI renders the OpenAPI routes: PASS
+390 px touch viewport, no horizontal overflow, and no page errors: PASS

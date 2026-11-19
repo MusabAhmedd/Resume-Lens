@@ -1,0 +1,2 @@
+# Structure review · v1
+Assess readability, length when page_count is supplied, section order, and consistency. List specific observations without guessing visual layout from plain text. Identify standalone additional section headings exactly as written (short source lines, at most 64 characters) and map them to supported categories only. Never mark a line of prose, an instruction, or a role entry as a heading. Judge clarity only.

@@ -1,0 +1,14 @@
++ .venv/bin/python -m eval.run_eval --mode rules --runs 3
+RULES ONLY: no provider was used. Results do not measure live AI quality or variance.
+SAMPLE_resume_01.pdf strong scores=[98, 98, 98] range_pass=3/3 SD=0.00
+SAMPLE_resume_02.docx strong scores=[98, 98, 98] range_pass=3/3 SD=0.00
+SAMPLE_resume_03.pdf strong scores=[98, 98, 98] range_pass=3/3 SD=0.00
+SAMPLE_resume_04.docx strong scores=[89, 89, 89] range_pass=3/3 SD=0.00
+SAMPLE_resume_05.pdf strong scores=[89, 89, 89] range_pass=3/3 SD=0.00
+SAMPLE_resume_06.docx weak scores=[22, 22, 22] range_pass=3/3 SD=0.00
+SAMPLE_resume_07.pdf weak scores=[40, 40, 40] range_pass=3/3 SD=0.00
+SAMPLE_resume_08.docx weak scores=[13, 13, 13] range_pass=3/3 SD=0.00
+SAMPLE_resume_09.pdf weak scores=[40, 40, 40] range_pass=3/3 SD=0.00
+SAMPLE_resume_10.docx weak scores=[35, 35, 35] range_pass=3/3 SD=0.00
+Range checks: 30/30; strong > weak pairs: 75/75; partial live reports: 0
+Variance flags: 0

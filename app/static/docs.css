@@ -1,0 +1,18 @@
+body {
+  margin: 0;
+  background: #f2f7f8;
+  color: #10263a;
+  font-family: system-ui, sans-serif;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  background: #132333;
+  padding: 1rem max(1rem, calc((100vw - 1160px) / 2));
+}
+header a {
+  color: #b7f4e3;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}

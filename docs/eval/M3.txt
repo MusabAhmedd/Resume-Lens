@@ -1,0 +1,27 @@
++ .venv/bin/ruff check .
+All checks passed!
++ .venv/bin/ruff format --check .
+12 files already formatted
++ .venv/bin/python -m pytest -q
+...............................                                          [100%]
+31 passed in 0.34s
++ .venv/bin/python -m pytest -v tests/test_rubric.py
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0 -- /home/user/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/user
+configfile: pyproject.toml
+plugins: langsmith-0.15.0, anyio-4.16.0
+collecting ... collected 3 items
+
+tests/test_rubric.py::test_hand_computed_scores PASSED                   [ 33%]
+tests/test_rubric.py::test_mixed_dates_no_contact_and_overlong PASSED    [ 66%]
+tests/test_rubric.py::test_unrendered_docx_reweights_missing_page_count PASSED [100%]
+
+============================== 3 passed in 0.15s ===============================
++ .venv/bin/python -m flask --app app routes
+Endpoint      Methods  Rule                   
+------------  -------  -----------------------
+api.evaluate  POST     /api/evaluate          
+api.health    GET      /health                
+static        GET      /static/<path:filename>
