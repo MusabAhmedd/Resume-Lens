@@ -42,3 +42,88 @@ def test_inline_alias_and_no_invented_company() -> None:
     assert profile.skills == ["Python", "SQL"]
     assert profile.experience[0].company == ""
     assert profile.experience[0].bullets == ["Wrote tests"]
+
+
+def test_multicolumn_pdf_preserves_sections_and_wrapped_evidence() -> None:
+    from io import BytesIO
+
+    from reportlab.pdfgen.canvas import Canvas
+
+    stream = BytesIO()
+    pdf = Canvas(stream)
+    pdf.drawString(45, 802, "SAMPLE Candidate")
+    left = [
+        "Career History",
+        "Data Analyst",
+        "Fictional Labs",
+        "Jan 2023 - Present",
+        "- Built an inventory pipeline",
+        "and cut review time by 25%",
+        "- Wrote SQL checks",
+    ]
+    right = [
+        "Skills and Tools",
+        "Python, SQL",
+        "Academic Qualifications",
+        "BS Computing",
+        "Imaginary University",
+        "2022",
+    ]
+    for x, lines in ((45, left), (355, right)):
+        for row, line in enumerate(lines):
+            pdf.drawString(x, 760 - row * 21, line)
+    pdf.showPage()
+    pdf.save()
+    stream.seek(0)
+    document = parse_upload(FileStorage(stream, "SAMPLE_two_columns.pdf"), 5 * 1024**2)
+    profile = detect_sections(document.text).profile
+    assert profile.skills == ["Python", "SQL"]
+    assert [item.model_dump() for item in profile.education] == [
+        {"degree": "BS Computing", "institution": "Imaginary University", "year": "2022"}
+    ]
+    assert len(profile.experience) == 1
+    assert profile.experience[0].model_dump() == {
+        "title": "Data Analyst",
+        "company": "Fictional Labs",
+        "start": "Jan 2023",
+        "end": "Present",
+        "bullets": ["Built an inventory pipeline and cut review time by 25%", "Wrote SQL checks"],
+    }
+
+
+def test_docx_native_lists_employer_first_and_education_grouping() -> None:
+    from io import BytesIO
+
+    from docx import Document
+
+    stream = BytesIO()
+    document = Document()
+    document.add_paragraph("SAMPLE Candidate")
+    document.add_paragraph("Work History")
+    document.add_paragraph("Imaginary Studio — Data Intern — 2023 to 2024")
+    document.add_paragraph("Built 3 fixtures", style="List Bullet")
+    document.add_paragraph("Frontend Developer")
+    document.add_paragraph("Fictional Labs")
+    document.add_paragraph("2024 — Present")
+    document.add_paragraph("Reviewed browser reports", style="List Number")
+    document.add_paragraph("Educational Background")
+    for line in (
+        "Imaginary University",
+        "BS Computing",
+        "2022",
+        "Diploma in Software",
+        "Fictional College 2020",
+    ):
+        document.add_paragraph(line)
+    document.save(stream)
+    stream.seek(0)
+    parsed = parse_upload(FileStorage(stream, "SAMPLE_layout.docx"), 5 * 1024**2)
+    profile = detect_sections(parsed.text).profile
+    assert [(e.title, e.company, e.bullets) for e in profile.experience] == [
+        ("Data Intern", "Imaginary Studio", ["Built 3 fixtures"]),
+        ("Frontend Developer", "Fictional Labs", ["Reviewed browser reports"]),
+    ]
+    assert [(e.degree, e.institution, e.year) for e in profile.education] == [
+        ("BS Computing", "Imaginary University", "2022"),
+        ("Diploma in Software", "Fictional College", "2020"),
+    ]

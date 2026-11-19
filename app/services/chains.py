@@ -29,6 +29,11 @@ STAGES: dict[str, type[Schema]] = {
 PLACEHOLDERS = {"[add metric]", "[add scope]", "[add outcome]"}
 FILLER = re.compile(r"^(?:Was responsible for |Responsible for |I was |I |Was )", re.I)
 MAX_REVIEW_CHARS = 12_000
+MAX_RATE_LIMIT_WAIT = 8.0
+
+
+class ProviderCooldown(Exception):
+    """Remaining provider stages should be skipped for this request."""
 
 
 @dataclass
@@ -80,8 +85,16 @@ def _evidence_terms(terms: list[str], text: str) -> list[str]:
     return result
 
 
-def _safe_rewrites(review: ExperienceReview, text: str) -> ExperienceReview:
+def _safe_rewrites(
+    review: ExperienceReview, text: str, additional_headings: dict[str, str]
+) -> ExperienceReview:
     lines = {BULLET.sub("", line).strip() for line in text.splitlines() if BULLET.match(line)}
+    normalized = detect_sections(text, additional_headings)
+    lines.update(
+        bullet
+        for entry in (*normalized.profile.experience, *normalized.profile.projects)
+        for bullet in entry.bullets
+    )
     result = []
     for item in review.suggestions:
         original = item.original.strip()
@@ -143,6 +156,8 @@ class Reviewer:
             tokens = None
             parsed = None
             retry = True
+            rate_limited = False
+            delay = 0.5 * 2**attempt
             try:
                 with tracing_context(enabled=False):
                     result = self.chains[stage].invoke({"payload": payload})
@@ -156,7 +171,13 @@ class Reviewer:
             except (APIConnectionError, json.JSONDecodeError, ValidationError):
                 pass
             except APIStatusError as exc:
+                rate_limited = exc.status_code == 429
                 retry = exc.status_code in {408, 429} or exc.status_code >= 500
+                if rate_limited:
+                    try:
+                        delay = max(delay, float(exc.response.headers.get("Retry-After", "0")))
+                    except ValueError:
+                        pass
             LOGGER.info(
                 "stage=%s attempt=%d elapsed_ms=%d tokens=%s ok=%s",
                 stage,
@@ -169,8 +190,16 @@ class Reviewer:
                 return parsed
             if not retry:
                 break
+            if rate_limited and (
+                attempt == 2
+                or delay > MAX_RATE_LIMIT_WAIT
+                or (deadline is not None and time.monotonic() + delay >= deadline)
+            ):
+                raise ProviderCooldown
             if attempt < 2:
-                self.sleep(0.5 * 2**attempt)
+                if deadline is not None and time.monotonic() + delay >= deadline:
+                    break
+                self.sleep(delay)
         return None
 
     def analyze(self, document: ParsedDocument, job_description: str = "") -> Review:
@@ -185,6 +214,7 @@ class Reviewer:
                 "The model reviewed only the start of this resume. Rules used the full text."
             )
         deadline = time.monotonic() + self.budget if self.budget else None
+        additional_headings: dict[str, str] = {}
         for stage in STAGES:
             if stage == "jd_match" and not job_description.strip():
                 continue
@@ -200,7 +230,13 @@ class Reviewer:
             payload = (
                 json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
             )
-            output = self._run(stage, payload, deadline)
+            try:
+                output = self._run(stage, payload, deadline)
+            except ProviderCooldown:
+                review.warnings.append(
+                    "Groq rate-limited the review. The affected and remaining stages used local checks."
+                )
+                break
             if output is None:
                 review.warnings.append(
                     f"The {stage.replace('_', ' ')} model review is unavailable. Other checks still apply."
@@ -218,11 +254,12 @@ class Reviewer:
                 review.skills = output
             elif isinstance(output, StructureReview):
                 review.structure = output
-                review.sections = detect_sections(
-                    document.text, {heading.label: heading.section for heading in output.headings}
-                )
+                additional_headings = {
+                    heading.label: heading.section for heading in output.headings
+                }
+                review.sections = detect_sections(document.text, additional_headings)
             elif isinstance(output, ExperienceReview):
-                review.experience = _safe_rewrites(output, redacted)
+                review.experience = _safe_rewrites(output, redacted, additional_headings)
             elif isinstance(output, ATSReview):
                 review.ats = output
             elif isinstance(output, JDReview):

@@ -90,3 +90,92 @@ def test_expired_report_cannot_be_read_or_exported() -> None:
     report_id = client.post("/api/demo/strong").json["id"]
     assert client.get(f"/api/report/{report_id}").status_code == 404
     assert client.get(f"/api/report/{report_id}/pdf").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("choice", "status", "code"),
+    [
+        (None, 400, "consent_required"),
+        ("true", 400, "consent_invalid"),
+        ("", 400, "consent_invalid"),
+        ("0", 200, None),
+    ],
+)
+def test_ai_consent_denies_provider_call(choice: str | None, status: int, code: str | None) -> None:
+    from werkzeug.datastructures import MultiDict
+
+    class DoNotCall:
+        def analyze(self, *_args: object) -> None:
+            pytest.fail("No provider calls without affirmative consent")
+
+    client = create_app({"TESTING": True, "REVIEWER": DoNotCall()}).test_client()
+    with (SAMPLES / "SAMPLE_resume_01.pdf").open("rb") as file:
+        data = MultiDict([("file", (file, "resume.pdf"))])
+        if choice is not None:
+            data.add("ai_consent", choice)
+        response = client.post("/api/evaluate", data=data)
+    assert response.status_code == status
+    if code:
+        assert response.json["error"]["code"] == code
+    else:
+        assert response.headers["X-Report-Mode"] == "rules"
+
+
+def test_duplicate_consent_is_rejected() -> None:
+    from werkzeug.datastructures import MultiDict
+
+    client = create_app({"TESTING": True, "GROQ_API_KEY": ""}).test_client()
+    with (SAMPLES / "SAMPLE_resume_01.pdf").open("rb") as file:
+        response = client.post(
+            "/api/evaluate",
+            data=MultiDict(
+                [("file", (file, "resume.pdf")), ("ai_consent", "0"), ("ai_consent", "1")]
+            ),
+        )
+    assert response.status_code == 400 and response.json["error"]["code"] == "invalid_fields"
+
+
+def test_concurrent_upload_is_rejected_without_a_second_analysis() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from flask import Response
+
+    from app.services.chains import Review
+    from app.services.parser import ParsedDocument
+    from app.services.sections import detect_sections
+
+    entered, release = Event(), Event()
+
+    class BlockingReviewer:
+        def analyze(self, document: ParsedDocument, job_description: str = "") -> Review:
+            entered.set()
+            assert release.wait(5), "Test did not release the analysis slot"
+            return Review(detect_sections(document.text))
+
+    app = create_app({"TESTING": True, "REVIEWER": BlockingReviewer()})
+
+    def submit() -> Response:
+        with (SAMPLES / "SAMPLE_resume_01.pdf").open("rb") as file:
+            return app.test_client().post(
+                "/api/evaluate", data={"file": (file, "resume.pdf"), "ai_consent": "1"}
+            )
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(submit)
+        try:
+            assert entered.wait(5)
+            second = submit()
+            assert second.status_code == 429 and second.json["error"]["code"] == "busy"
+            assert second.headers["Retry-After"] == "5"
+        finally:
+            release.set()
+        assert first.result(timeout=5).status_code == 200
+    assert submit().status_code == 200
+
+
+def test_report_store_evicts_oldest_when_at_capacity() -> None:
+    client = create_app({"TESTING": True, "GROQ_API_KEY": "", "REPORT_LIMIT": 2}).test_client()
+    ids = [client.post("/api/demo/strong").json["id"] for _ in range(3)]
+    assert client.get(f"/api/report/{ids[0]}").status_code == 404
+    assert all(client.get(f"/api/report/{key}").status_code == 200 for key in ids[1:])

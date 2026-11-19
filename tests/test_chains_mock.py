@@ -21,7 +21,7 @@ Developer | Fictional Co | 2023 - 2024
 
 
 class MockGroq(ChatGroq):
-    queued: dict[str, list[str]]
+    queued: dict[str, list[Any]]
     requests: list[tuple[str, list[BaseMessage]]]
 
     def _generate(
@@ -36,6 +36,8 @@ class MockGroq(ChatGroq):
         stage = descriptor["json_schema"]["name"]
         self.requests.append((stage, messages))
         content = self.queued[stage].pop(0)
+        if isinstance(content, Exception):
+            raise content
         message = AIMessage(
             content=content,
             usage_metadata={"input_tokens": 20, "output_tokens": 10, "total_tokens": 30},
@@ -43,7 +45,7 @@ class MockGroq(ChatGroq):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
-def fake(**overrides: list[str]) -> MockGroq:
+def fake(**overrides: list[Any]) -> MockGroq:
     suggestion = dict(
         priority="high",
         section="experience",
@@ -143,7 +145,11 @@ def test_upload_to_mocked_report() -> None:
     with sample.open("rb") as stream:
         response = client.post(
             "/api/evaluate",
-            data={"file": (stream, "resume.pdf"), "job_description": "SQL and PyTorch required"},
+            data={
+                "file": (stream, "resume.pdf"),
+                "job_description": "SQL and PyTorch required",
+                "ai_consent": "1",
+            },
         )
     assert response.status_code == 200 and response.headers["X-Report-Mode"] == "ai"
     assert response.json["jd_match"] == {"score": 50, "missing_skills": ["PyTorch"]}
@@ -159,8 +165,55 @@ def test_upload_partial_report_falls_back_on_invalid_model_stage() -> None:
     client = create_app({"TESTING": True, "REVIEWER": reviewer}).test_client()
     sample = Path(__file__).resolve().parents[1] / "eval/samples/SAMPLE_resume_01.pdf"
     with sample.open("rb") as stream:
-        response = client.post("/api/evaluate", data={"file": (stream, "resume.pdf")})
+        response = client.post(
+            "/api/evaluate", data={"file": (stream, "resume.pdf"), "ai_consent": "1"}
+        )
     assert response.status_code == 200 and response.headers["X-Report-Mode"] == "partial"
     assert "skills model review is unavailable" in response.headers["X-Report-Warnings"]
     assert "pandas" in response.json["skills"]["tools"]
     assert response.json["subscores"]["skills"] == 85
+
+
+def _http_rate_limit(seconds: int) -> Exception:
+    from groq import RateLimitError
+    from httpx import Request, Response
+
+    request = Request("POST", "https://provider.example.invalid/chat/completions")
+    return RateLimitError(
+        "Synthetic HTTP 429",
+        response=Response(429, request=request, headers={"Retry-After": str(seconds)}),
+        body=None,
+    )
+
+
+def test_short_provider_rate_limit_honors_retry_after_then_recovers() -> None:
+    model = fake()
+    model.queued["ATSReview"].insert(0, _http_rate_limit(3))
+    waits: list[float] = []
+    report = Reviewer(model, sleep=waits.append).analyze(ParsedDocument(TEXT, "pdf", 1, False))
+    assert waits == [3] and report.ats and not report.warnings
+    assert [stage for stage, _ in model.requests].count("ATSReview") == 2
+
+
+def test_long_rate_limit_does_not_retry_or_send_later_stages() -> None:
+    model = fake(StructureReview=[_http_rate_limit(60)])
+    waits: list[float] = []
+    report = Reviewer(model, sleep=waits.append, budget=32).analyze(
+        ParsedDocument(TEXT, "pdf", 1, False), "Python required"
+    )
+    assert waits == [] and report.skills and report.structure is None and report.jd_match is None
+    assert "Groq rate-limited" in report.warnings[0]
+    assert [stage for stage, _ in model.requests] == ["SkillsReview", "StructureReview"]
+
+
+def test_provider_timeout_exhausts_retries_and_preserves_other_stages() -> None:
+    from groq import APITimeoutError
+    from httpx import Request
+
+    request = Request("POST", "https://provider.example.invalid/chat/completions")
+    model = fake(ExperienceReview=[APITimeoutError(request)] * 3)
+    waits: list[float] = []
+    report = Reviewer(model, sleep=waits.append).analyze(ParsedDocument(TEXT, "pdf", 1, False))
+    assert waits == [0.5, 1.0] and report.experience is None and report.ats
+    assert any("experience model review is unavailable" in warning for warning in report.warnings)
+    assert [stage for stage, _ in model.requests].count("ExperienceReview") == 3

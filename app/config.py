@@ -5,10 +5,11 @@ class Config:
     MAX_UPLOAD = 5 * 1024 * 1024
     MAX_CONTENT_LENGTH = MAX_UPLOAD + 64 * 1024
     MAX_FORM_MEMORY_SIZE = 128 * 1024
-    MAX_FORM_PARTS = 4
+    MAX_FORM_PARTS = 5
     EVAL_PER_MIN = 4
     EVAL_GLOBAL_PER_MIN = 4
     REPORT_TTL = 900
+    REPORT_LIMIT = 128
 
     @staticmethod
     def provider() -> dict[str, str | bool]:

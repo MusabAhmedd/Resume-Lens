@@ -12,13 +12,18 @@ import pytesseract
 from docx import Document
 from docx.text.paragraph import Paragraph
 from pdfplumber.page import Page
+from pdfplumber.utils import cluster_objects
+from pdfplumber.utils.exceptions import MalformedPDFException
 from werkzeug.datastructures import FileStorage
+
+from app.services.sections import HEADINGS
 
 PDF = "application/pdf"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 ZIP = "application/zip"
 MAX_PAGES = 12
 MAX_TEXT = 36_000
+MAX_OCR_PAGES = 4
 
 
 class UploadError(ValueError):
@@ -34,6 +39,7 @@ class ParsedDocument:
     pages: int | None
     has_tables: bool
     ocr_used: bool = False
+    skipped_scan_pages: tuple[int, ...] = ()
 
 
 def clean_text(text: str) -> str:
@@ -51,45 +57,105 @@ def _ocr_page(page: Page) -> str:
     if max(abs(x1 - x0), abs(y1 - y0)) > 1400:
         raise UploadError("ocr_limit", "Scanned PDF dimensions are too large for local OCR.")
     try:
-        image = page.to_image(resolution=120).original
-        return pytesseract.image_to_string(image, lang="eng", timeout=4, config="--psm 6")
-    except (RuntimeError, pytesseract.TesseractNotFoundError):
+        with page.to_image(resolution=120).original as image:
+            return pytesseract.image_to_string(image, lang="eng", timeout=4, config="--psm 6")
+    except (OSError, RuntimeError, ValueError, MalformedPDFException):
         raise UploadError(
             "ocr_failed", "Local OCR failed or timed out. Upload a searchable export."
         ) from None
 
 
+def _column_text(page: Page, fallback: str) -> str:
+    """Split only pages with repeated wide gutters and recognized headings on both sides."""
+    if len(fallback.splitlines()) < 4:
+        return fallback
+    words = page.extract_words()
+    if not 8 <= len(words) <= 2000:
+        return fallback
+    rows = [sorted(row, key=lambda word: word["x0"]) for row in cluster_objects(words, "top", 3)]
+    x0, _, x1, _ = page.bbox
+    for percent in (50, 46, 54, 42, 58, 38, 62, 34, 66, 30, 70):
+        split = x0 + (x1 - x0) * percent / 100
+        prefix: list[str] = []
+        left: list[str] = []
+        right: list[str] = []
+        left_heading = right_heading = False
+        pairs = 0
+        valid = True
+        for row in rows:
+            a = [word for word in row if word["x0"] < split]
+            b = [word for word in row if word["x0"] >= split]
+            pair = bool(a and b and b[0]["x0"] - a[-1]["x1"] >= 26)
+            ltext = " ".join(word["text"] for word in a)
+            rtext = " ".join(word["text"] for word in b)
+            lhead = ltext.casefold().rstrip(":") in HEADINGS
+            rhead = rtext.casefold().rstrip(":") in HEADINGS
+            crossing = any(word["x0"] < split < word["x1"] for word in a) or bool(
+                a and b and not pair
+            )
+            if not (left or right) and (crossing or not (lhead or rhead)):
+                prefix.append(" ".join(word["text"] for word in row))
+                continue
+            if crossing:
+                valid = False
+                break
+            if a:
+                left.append(ltext)
+            if b:
+                right.append(rtext)
+            left_heading |= lhead
+            right_heading |= rhead
+            pairs += pair
+        if valid and pairs >= 2 and left_heading and right_heading:
+            return "\n".join(prefix + left + right)
+    return fallback
+
+
 def _pdf(stream: BinaryIO, *, allow_ocr: bool) -> ParsedDocument:
     chunks: list[str] = []
-    has_images = ocr_used = False
+    skipped: list[int] = []
+    first_failure: UploadError | None = None
+    ocr_attempts = 0
+    ocr_used = False
+    available = allow_ocr and ocr_available()
     with pdfplumber.open(stream) as document:
         pages = len(document.pages)
         if pages > MAX_PAGES:
             raise UploadError("page_limit", "PDFs may have at most 12 pages.")
-        for page in document.pages:
-            chunks.append(page.extract_text() or "")
-            has_images |= bool(page.images)
-            page.close()
-        text = clean_text("\n".join(chunks))
-        if not any(c.isalnum() for c in text) and has_images:
-            if not allow_ocr or not ocr_available():
-                message = (
-                    "This PDF appears scanned. Enable local OCR and retry."
-                    if ocr_available()
-                    else "This PDF appears scanned. Run OCR, then upload a searchable PDF."
-                )
-                raise UploadError("scanned_pdf", message)
-            if pages > 4:
-                raise UploadError(
-                    "ocr_limit", "Local OCR is limited to scanned PDFs of four pages or fewer."
-                )
-            text = clean_text("\n".join(_ocr_page(page) for page in document.pages))
-            ocr_used = True
-            if not any(c.isalnum() for c in text):
-                raise UploadError(
-                    "ocr_empty", "OCR did not find readable text. Try a clearer scan or a DOCX."
-                )
-    return ParsedDocument(text, "pdf", pages, False, ocr_used)
+        for number, page in enumerate(document.pages, 1):
+            try:
+                text = clean_text(page.extract_text() or "")
+                if any(c.isalnum() for c in text):
+                    chunks.append(_column_text(page, text))
+                elif page.images:
+                    if available and ocr_attempts < MAX_OCR_PAGES:
+                        ocr_attempts += 1
+                        try:
+                            text = clean_text(_ocr_page(page))
+                            if not any(c.isalnum() for c in text):
+                                raise UploadError(
+                                    "ocr_empty", "OCR found no readable text. Try a clearer scan."
+                                )
+                        except UploadError as exc:
+                            first_failure = first_failure or exc
+                        else:
+                            chunks.append(text)
+                            ocr_used = True
+                            continue
+                    skipped.append(number)
+            finally:
+                page.close()
+    text = clean_text("\n".join(chunks))
+    if not text and skipped:
+        if first_failure is not None:
+            raise first_failure
+        message = (
+            "This PDF appears scanned. Enable local OCR and retry."
+            if ocr_available()
+            else "This PDF appears scanned. Run OCR, then upload a searchable PDF."
+        )
+        raise UploadError("scanned_pdf", message)
+    return ParsedDocument(text, "pdf", pages, False, ocr_used, tuple(skipped))
 
 
 def _docx(stream: BinaryIO) -> ParsedDocument:
@@ -113,7 +179,15 @@ def _docx(stream: BinaryIO) -> ParsedDocument:
     has_tables = False
     for item in document.iter_inner_content():
         if isinstance(item, Paragraph):
-            lines.append(item.text)
+            paragraph = item.text.strip()
+            style = item.style.name if item.style else ""
+            properties = item._p.pPr  # python-docx exposes no public numbering accessor.
+            listed = (style or "").startswith(("List Bullet", "List Number")) or (
+                properties is not None and properties.numPr is not None
+            )
+            if paragraph and listed and not paragraph.startswith(("- ", "• ")):
+                paragraph = "- " + paragraph
+            lines.append(paragraph)
         else:
             has_tables = True
             lines.extend(" | ".join(cell.text for cell in row.cells) for row in item.rows)

@@ -104,6 +104,15 @@ try {
     await page.locator("#file-name").innerText(),
     "SAMPLE_resume_01.pdf",
   );
+  if (await page.locator("#ocr-option").count())
+    assert.ok(await page.locator("#ocr-option").isVisible());
+  const apiSpec = await (await page.request.get(`${base}/openapi.json`)).json();
+  assert.deepEqual(
+    apiSpec.paths["/api/evaluate"].post.requestBody.content[
+      "multipart/form-data"
+    ].schema.properties.ai_consent.enum,
+    ["0", "1"],
+  );
   await page.getByRole("button", { name: "Analyze resume" }).click();
   await ready(page);
   assert.match(await page.locator("#jd-result").innerText(), /50%/);

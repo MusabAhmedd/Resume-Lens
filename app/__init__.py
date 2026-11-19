@@ -28,7 +28,7 @@ def create_app(overrides: dict[str, Any] | None = None) -> Flask:
         level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
     logging.getLogger("app.services.chains").setLevel(logging.INFO)
-    app.extensions["reports"] = ReportStore(app.config["REPORT_TTL"], 128)
+    app.extensions["reports"] = ReportStore(app.config["REPORT_TTL"], app.config["REPORT_LIMIT"])
     app.extensions["eval_slot"] = BoundedSemaphore(1)
     app.extensions["eval_limit"] = RateLimit(
         app.config["EVAL_PER_MIN"], app.config["EVAL_GLOBAL_PER_MIN"]

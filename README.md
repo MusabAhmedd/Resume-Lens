@@ -34,8 +34,8 @@ The Flask development server opens <http://127.0.0.1:5000/>. For a server proces
 
 ## Features and stack
 
-- **Upload and parse:** PDF via pdfplumber, DOCX via python-docx; bounded multipart request, extension, MIME, signature and DOCX package validation; source data in secure temporary storage. Optional local English OCR runs only after opt-in on an image-only PDF. Empty or unreadable files receive clear errors.
-- **Review and score:** Typed Pydantic profile; section rules supplemented by evidence-checked model suggestions; LangChain LCEL stages for skills, structure, experience, ATS, and optional JD terms. Model output uses JSON Schema and Pydantic, with limited retries, timeouts, partial results, and token/latency metadata logs.
+- **Upload and parse:** PDF via pdfplumber, DOCX via python-docx; bounded multipart request, extension, MIME, signature and DOCX package validation; source data in secure temporary storage. Optional local English OCR runs only with opt-in, on up to four image-only pages per PDF. If other pages contain searchable text, their text is preserved and the report identifies any unread scanned pages. Empty or unreadable files receive clear errors.
+- **Review and score:** Typed Pydantic profile; section rules recognize some well-separated two-column layouts, wrapped bullets, native DOCX lists, and multi-line role/education records; evidence-checked model suggestions can recognize additional headings; LangChain LCEL stages for skills, structure, experience, ATS, and optional JD terms. Model output uses JSON Schema and Pydantic, with limited retries, timeouts, partial results, and token/latency metadata logs.
 - **Use the report:** Flask factory and blueprints, Jinja2 and React-free browser JavaScript, native SVG charts, accessible form controls, skills and JD match, before/after bullets, PDF export via ReportLab, and immediate report removal.
 - **Toolchain:** Python 3.11.18, Flask 3.1.3, LangChain Core 1.8.3, LangChain Groq 1.2.1, Groq SDK 1.7.0, Pydantic 2.14.4, pdfplumber 0.11.10, python-docx 1.2.0, ReportLab 5.1.0, pytest 9.2.0, pinned in `requirements*.in` and hash-locked in `requirements*.txt`. Node 20 is used only for Playwright and Prettier tooling, not the running app. Swagger UI is prebuilt, pinned and served from local static assets.
 
@@ -78,7 +78,7 @@ Get a key from [GroqCloud](https://console.groq.com/keys) and check your [rate l
 | `HOST_PORT` | Optional Compose host port; default `8000`. |
 | `PORT` | Container listener; set by the hosting environment. Compose uses `8000`. |
 
-For Compose, copy `.env.example` to `.env`, add the key locally, and recreate the service. For a native run, export the key first. Do not paste the key in chat, commit it, expose it to the browser, or pass it as a Docker build argument. A live upload sends redacted resume/JD text to Groq after UI consent; redaction is not anonymization. API clients must obtain equivalent consent before sending personal data to an AI-enabled server.
+For Compose, copy `.env.example` to `.env`, add the key locally, and recreate the service. For a native run, export the key first. Do not paste the key in chat, commit it, expose it to the browser, or pass it as a Docker build argument. An AI-enabled server requires a per-upload `ai_consent` choice. `1` authorizes transmission of redacted resume/JD text to Groq; `0` keeps analysis local. The browser checkbox starts unchecked and sends `0` unless selected. Missing consent on an AI-enabled server is rejected. Redaction is not anonymization. API clients must obtain informed consent before setting `1`.
 
 ## API reference
 
@@ -87,7 +87,7 @@ Interactive docs: `/docs`. Machine-readable spec: `/openapi.json`. Error body: `
 | Method and path | Behavior |
 |---|---|
 | `GET /health` | 200 liveness. It does not test Groq. |
-| `POST /api/evaluate` | Multipart `file` (PDF/DOCX, up to 5 MiB), optional `job_description` (up to 8,000 chars) and `ocr` (`0` or `1`). Returns 200 `Report`, 400 invalid input, 403 cross-site, or 429 when limited/busy. |
+| `POST /api/evaluate` | Multipart `file` (PDF/DOCX, up to 5 MiB), optional `job_description` (up to 8,000 chars) and `ocr` (`0` or `1`); `ai_consent` is required when the server has live AI (`1` authorize, `0` rules-only). Returns 200 `Report`, 400 invalid input or missing required consent, 403 cross-site, or 429 when limited/busy. |
 | `POST /api/demo/{sample}` | `developing` and `strong` return labelled, rules-only synthetic reports. |
 | `GET /api/report/{id}` | 200 `Report` or 404 missing/expired. IDs are unguessable capabilities; don't share or log them. |
 | `GET /api/report/{id}/pdf` | 200 PDF attachment, 404 missing/expired, or 429. |
@@ -97,7 +97,7 @@ Interactive docs: `/docs`. Machine-readable spec: `/openapi.json`. Error body: `
 
 ```bash
 curl -sS -D - -F 'file=@data/sample/SAMPLE_resume_01.pdf;type=application/pdf' \
-  -F 'job_description=Python and Docker are required.' \
+  -F 'job_description=Python and Docker are required.' -F 'ai_consent=0' \
   http://127.0.0.1:8000/api/evaluate
 ```
 
@@ -124,12 +124,12 @@ python -m eval.run_eval --mode rules --runs 3
 
 | Check | Result and evidence |
 |---|---|
-| Python tests, including validation, OCR, rubric, retries and end-to-end upload with mocked model | **42 passed**; [`docs/eval/final.txt`](docs/eval/final.txt) |
-| Chromium walkthrough | Desktop and touch viewport passed: sample review, charts, drag/drop, JD match, PDF export, deletion, and Swagger; [`docs/eval/M7.txt`](docs/eval/M7.txt) |
+| Python tests, including validation, OCR, rubric, retries and end-to-end upload with mocked model | **59 passed** from a fresh locked environment; [`docs/eval/revision.txt`](docs/eval/revision.txt) |
+| Chromium walkthrough | Desktop and touch viewport passed: sample review, charts, drag/drop, JD match, PDF export, deletion, and Swagger; [`docs/eval/revision.txt`](docs/eval/revision.txt) |
 | First offline ranking | **10/10** in-range scores; **25/25** strong-over-weak pairs; [`docs/eval/M6.txt`](docs/eval/M6.txt) |
 | Three-run deterministic repeatability | **30/30** in range, **75/75** pairwise wins, all standard deviations **0.00**; [`docs/eval/M8.txt`](docs/eval/M8.txt) |
-| Docker Compose | Health, non-root service, and a containerized browser walkthrough from a clean clone; [`docs/eval/M9.txt`](docs/eval/M9.txt) |
-| Groq live quality, latency and variance | **NOT RUN**; no key available locally. [`docs/eval/M5-live.txt`](docs/eval/M5-live.txt) |
+| Docker Compose | Health, non-root service, and a containerized browser walkthrough from a clean clone; [`docs/eval/revision-compose.txt`](docs/eval/revision-compose.txt) |
+| Groq live quality, latency and variance | **NOT RUN**; no key available locally. [`docs/eval/revision-live.txt`](docs/eval/revision-live.txt) |
 | Hosted Actions and Render | **NOT RUN**; workflow and deployment manifests supplied. See [`docs/DEPLOY.md`](docs/DEPLOY.md). |
 
 Browser test with a running rules-only service on port `8000` (or set `RESUMELENS_URL`):

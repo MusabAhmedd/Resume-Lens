@@ -65,3 +65,116 @@ def test_image_only_pdf_ocr_opt_in() -> None:
             FileStorage(BytesIO(stream.getvalue()), "scan.pdf"), 5 * 1024**2, allow_ocr=True
         )
         assert parsed.ocr_used and "SAMPLE RESUME" in parsed.text and "Experience" in parsed.text
+
+
+@pytest.fixture
+def mixed_pdf() -> bytes:
+    from PIL import Image, ImageDraw, ImageFont
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen.canvas import Canvas
+
+    image = Image.new("RGB", (900, 300), "white")
+    ImageDraw.Draw(image).text(
+        (35, 25), "Skills\nTesseract Python", font=ImageFont.load_default(size=49), fill="black"
+    )
+    stream = BytesIO()
+    pdf = Canvas(stream)
+    pdf.drawString(40, 770, "SAMPLE Searchable Heading")
+    pdf.showPage()
+    pdf.drawImage(ImageReader(image), 40, 500, width=450, height=150)
+    pdf.showPage()
+    pdf.drawString(40, 770, "SAMPLE Searchable Ending")
+    pdf.showPage()
+    pdf.save()
+    return stream.getvalue()
+
+
+def test_mixed_pdf_keeps_text_and_warns_about_skipped_scan(mixed_pdf: bytes) -> None:
+    from app.services.report import assemble_report
+
+    document = parse_upload(FileStorage(BytesIO(mixed_pdf), "SAMPLE_mixed.pdf"), 5 * 1024**2)
+    assert document.pages == 3 and document.skipped_scan_pages == (2,) and not document.ocr_used
+    assert document.text.splitlines() == ["SAMPLE Searchable Heading", "SAMPLE Searchable Ending"]
+    assert any("pages not read: 2" in warning for warning in assemble_report(document).warnings)
+
+
+def test_mixed_pdf_ocr_fills_only_the_scanned_page_in_order(mixed_pdf: bytes) -> None:
+    from app.services.parser import ocr_available
+
+    if not ocr_available():
+        pytest.skip("Tesseract not installed; opt-out path is tested independently")
+    document = parse_upload(
+        FileStorage(BytesIO(mixed_pdf), "SAMPLE_mixed.pdf"), 5 * 1024**2, allow_ocr=True
+    )
+    assert document.ocr_used and not document.skipped_scan_pages
+    assert document.text.splitlines() == [
+        "SAMPLE Searchable Heading",
+        "Skills",
+        "Tesseract Python",
+        "SAMPLE Searchable Ending",
+    ]
+
+
+def test_mixed_pdf_ocr_failure_preserves_other_pages(
+    mixed_pdf: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pdfplumber.page import Page
+
+    from app.services import parser
+
+    def fail(page: Page) -> str:
+        assert page.page_number == 2
+        raise UploadError("ocr_failed", "Synthetic timeout")
+
+    monkeypatch.setattr(parser, "ocr_available", lambda: True)
+    monkeypatch.setattr(parser, "_ocr_page", fail)
+    document = parse_upload(
+        FileStorage(BytesIO(mixed_pdf), "SAMPLE_mixed.pdf"), 5 * 1024**2, allow_ocr=True
+    )
+    assert document.skipped_scan_pages == (2,) and "Searchable Ending" in document.text
+
+
+def test_long_docx_text_is_rejected() -> None:
+    from docx import Document
+
+    stream = BytesIO()
+    doc = Document()
+    doc.add_paragraph("SAMPLE word " * 4000)
+    doc.save(stream)
+    stream.seek(0)
+    with pytest.raises(UploadError) as exc:
+        parse_upload(FileStorage(stream, "SAMPLE_long.docx"), 5 * 1024**2)
+    assert exc.value.code == "text_limit"
+
+
+def test_ocr_page_budget_preserves_read_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pdfplumber.page import Page
+    from PIL import Image
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen.canvas import Canvas
+
+    from app.services import parser
+
+    stream = BytesIO()
+    pdf = Canvas(stream)
+    pdf.drawString(42, 740, "SAMPLE Searchable")
+    pdf.showPage()
+    image = ImageReader(Image.new("RGB", (40, 30), "white"))
+    for _ in range(5):
+        pdf.drawImage(image, 50, 50, width=440, height=500)
+        pdf.showPage()
+    pdf.save()
+    stream.seek(0)
+    calls: list[int] = []
+
+    def ocr(page: Page) -> str:
+        calls.append(page.page_number)
+        return f"SAMPLE scan {page.page_number}"
+
+    monkeypatch.setattr(parser, "ocr_available", lambda: True)
+    monkeypatch.setattr(parser, "_ocr_page", ocr)
+    parsed = parse_upload(
+        FileStorage(stream, "SAMPLE_mixed_limit.pdf"), 5 * 1024**2, allow_ocr=True
+    )
+    assert calls == [2, 3, 4, 5]
+    assert parsed.skipped_scan_pages == (6,) and "SAMPLE scan 5" in parsed.text

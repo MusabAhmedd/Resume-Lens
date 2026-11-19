@@ -58,6 +58,8 @@ function select(selected) {
     return;
   }
   file = selected;
+  if (byId("ocr-option"))
+    byId("ocr-option").hidden = !/\.pdf$/i.test(file.name);
   byId("file-name").textContent = selected.name;
   say(status, "File selected. Ready to analyze.");
 }
@@ -320,12 +322,8 @@ form.addEventListener("submit", (e) => {
     return;
   }
   const consent = byId("consent");
-  if (consent && !consent.checked) {
-    say(status, "Confirm the data handling choice to continue.", true);
-    consent.focus();
-    return;
-  }
   const payload = new FormData(form);
+  if (consent) payload.set("ai_consent", consent.checked ? "1" : "0");
   payload.set("file", file, file.name);
   review("/api/evaluate", payload, status);
 });

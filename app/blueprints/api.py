@@ -95,12 +95,21 @@ def evaluate() -> Response:
         return error_response(
             "missing_file", "Attach exactly one resume using the file field.", 400
         )
-    if set(request.form) - {"job_description", "ocr"} or any(
-        len(request.form.getlist(key)) > 1 for key in ("job_description", "ocr")
-    ):
+    fields = {"job_description", "ocr", "ai_consent"}
+    if set(request.form) - fields or any(len(request.form.getlist(key)) > 1 for key in fields):
+        return error_response("invalid_fields", "Send at most one value per form field.", 400)
+    analyzer: Analyzer | None = current_app.extensions["reviewer"]
+    consent = request.form.get("ai_consent")
+    if consent is not None and consent not in {"0", "1"}:
+        return error_response("consent_invalid", "ai_consent must be 0 or 1.", 400)
+    if analyzer is not None and consent is None:
         return error_response(
-            "invalid_fields", "Send at most one job_description and one ocr flag.", 400
+            "consent_required",
+            "Send ai_consent=1 to allow Groq analysis or ai_consent=0 for rules-only analysis.",
+            400,
         )
+    if consent != "1":
+        analyzer = None
     raw_jd = request.form.get("job_description", "")
     if len(raw_jd) > 8000:
         return error_response(
@@ -123,7 +132,6 @@ def evaluate() -> Response:
             return error_response(exc.code, str(exc), 400)
         finally:
             files[0].close()
-        analyzer: Analyzer | None = current_app.extensions["reviewer"]
         return _publish(assemble_report(document, clean_text(raw_jd), analyzer=analyzer))
     finally:
         slot.release()

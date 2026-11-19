@@ -30,7 +30,16 @@ def _consistent_dates(sections: Sections) -> bool:
         for date in (experience.start, experience.end)
         if date and date.casefold() not in {"present", "current"}
     ]
-    formats = {"hyphen" if "-" in date else "slash" if "/" in date else "year" for date in dates}
+    formats = {
+        "month name"
+        if " " in date
+        else "hyphen"
+        if "-" in date
+        else "slash"
+        if "/" in date
+        else "year"
+        for date in dates
+    }
     return len(dates) > 1 and len(formats) == 1
 
 

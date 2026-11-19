@@ -159,11 +159,17 @@ def assemble_report(
         )
     elif analyzer is None:
         warnings.append(
-            "Rules-only analysis: live AI is not configured. No resume text was sent to a provider."
+            "Rules-only analysis. No resume text or job description was sent to a provider."
         )
     if document.ocr_used:
         warnings.append(
             "Local OCR was used. Check extracted wording and scores against the original scan."
+        )
+    if document.skipped_scan_pages:
+        pages = ", ".join(map(str, document.skipped_scan_pages))
+        warnings.append(
+            f"Scanned PDF pages not read: {pages}. Scores exclude their text. "
+            "Enable local OCR or upload a searchable export if pages are still missing."
         )
     rules = score_rules(document, review.sections)
     overall, subscores = combine_scores(rules.subscores, review.judgments())
