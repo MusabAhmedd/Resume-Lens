@@ -1,0 +1,50 @@
+ResumeLens live Groq verification session — 2026-11-21
+========================================================
+
+Environment
+-----------
+Host: Windows, PowerShell; Python 3.12.4 in .venv.
+Groq key: provided via GROQ_API_KEY environment variable (never committed or logged).
+Model: openai/gpt-oss-20b (verified available via Groq SDK models.list()).
+Application mode: LIVE AI (GROQ_API_KEY set, ai_consent=1).
+
+Command
+-------
+$ $env:GROQ_API_KEY="<provided>"; python -m eval.run_eval --mode live --runs 3 --request-spacing 10.0
+
+Results
+-------
+SAMPLE_resume_01.pdf strong scores=[95, 95, 95] range_pass=3/3 SD=0.00
+SAMPLE_resume_02.docx strong scores=[97, 97, 95] range_pass=3/3 SD=0.94
+SAMPLE_resume_03.pdf strong scores=[96, 96, 96] range_pass=3/3 SD=0.00
+SAMPLE_resume_04.docx strong scores=[87, 88, 87] range_pass=3/3 SD=0.47
+SAMPLE_resume_05.pdf strong scores=[88, 89, 89] range_pass=3/3 SD=0.47
+SAMPLE_resume_06.docx weak scores=[23, 25, 23] range_pass=3/3 SD=0.94
+SAMPLE_resume_07.pdf weak scores=[40, 41, 40] range_pass=3/3 SD=0.47
+SAMPLE_resume_08.docx weak scores=[16, 15, 15] range_pass=3/3 SD=0.47
+SAMPLE_resume_09.pdf weak scores=[40, 41, 41] range_pass=3/3 SD=0.47
+SAMPLE_resume_10.docx weak scores=[34, 38, 34] range_pass=3/3 SD=1.89
+Range checks: 30/30; strong > weak pairs: 75/75; partial live reports: 3
+Variance flags: 0
+
+Interpretation
+--------------
+- All 30 scores (10 fixtures x 3 runs) fell inside their labelled ranges.
+- All 75 strong-over-weak pairwise comparisons held (every strong fixture beat every
+  weak fixture in every run).
+- Population SD per sample never exceeded 5; no variance flags.
+- 3 of 30 runs were "partial": one stage returned malformed/invalid structured output
+  and the pipeline downgraded to rules for that stage rather than failing the request.
+  This is the designed fallback behaviour, not a failure.
+
+Provider latency (per stage, first attempt, sampled):
+  skills ~600-1280ms, structure ~900-1800ms, experience ~700-2450ms,
+  ats ~800-1700ms, jd_match ~220-670ms.
+Total per fixture at 10s request spacing: roughly 50-60s.
+
+Live end-to-end API check
+-------------------------
+A server started with GROQ_API_KEY set accepted ai_consent=1 and returned
+X-Report-Mode: ai with real Groq judgements; ai_consent=0 returned rules-only;
+missing/invalid consent was rejected with 400 consent_required/consent_invalid.
+This matches the mocked-pipeline contract exactly.

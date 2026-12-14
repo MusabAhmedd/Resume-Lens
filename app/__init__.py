@@ -43,9 +43,14 @@ def create_app(overrides: dict[str, Any] | None = None) -> Flask:
         if not request.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=(), payment=()"
+        )
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; object-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'"
+            "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+            "script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'"
         )
         if request.endpoint == "ui.docs":
             response.headers["Content-Security-Policy"] = response.headers[

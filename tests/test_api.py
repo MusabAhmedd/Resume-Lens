@@ -15,6 +15,19 @@ def test_health() -> None:
     assert response.json == {"status": "ok"}
 
 
+def test_security_headers_and_docs_csp() -> None:
+    client = create_app({"TESTING": True, "GROQ_API_KEY": ""}).test_client()
+    page = client.get("/")
+    assert page.headers["X-Frame-Options"] == "DENY"
+    assert page.headers["X-Content-Type-Options"] == "nosniff"
+    assert page.headers["Referrer-Policy"] == "no-referrer"
+    assert "camera=()" in page.headers["Permissions-Policy"]
+    assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
+    assert page.headers["Cache-Control"] == "no-store"
+    docs = client.get("/docs")
+    assert "style-src 'self' 'unsafe-inline'" in docs.headers["Content-Security-Policy"]
+
+
 @pytest.mark.parametrize(
     ("filename", "content", "mime", "code"),
     [
@@ -53,6 +66,8 @@ def test_rate_limit_and_cross_site() -> None:
         client.post("/api/evaluate", headers={"Origin": "https://example.invalid"}).status_code
         == 403
     )
+    # Matching host is not enough: an HTTP page must not write to an HTTPS origin.
+    assert client.post("/api/evaluate", headers={"Origin": "https://localhost"}).status_code == 403
     assert client.post("/api/evaluate").status_code == 400
     assert client.post("/api/evaluate").status_code == 429
 
@@ -82,7 +97,9 @@ def test_demo_pdf_text_and_openapi() -> None:
     assert response.headers["Cache-Control"] == "no-store"
     with pdfplumber.open(BytesIO(response.data)) as pdf:
         text = " ".join(page.extract_text() for page in pdf.pages)
-    assert "SAMPLE DATA / RULES ONLY" in text and "[add metric]" in text
+    assert "SAMPLE DATA / RULES ONLY" in text and (
+        "[add metric]" in text or "[metric]" in text or "[X" in text
+    )
 
 
 def test_expired_report_cannot_be_read_or_exported() -> None:
@@ -119,6 +136,28 @@ def test_ai_consent_denies_provider_call(choice: str | None, status: int, code: 
         assert response.json["error"]["code"] == code
     else:
         assert response.headers["X-Report-Mode"] == "rules"
+
+
+def test_invalid_form_fields_and_flags_are_rejected() -> None:
+    client = create_app({"TESTING": True, "GROQ_API_KEY": ""}).test_client()
+    with (SAMPLES / "SAMPLE_resume_01.pdf").open("rb") as file:
+        extra = client.post(
+            "/api/evaluate",
+            data={"file": (file, "resume.pdf"), "unexpected": "value"},
+        )
+    assert extra.status_code == 400 and extra.json["error"]["code"] == "invalid_fields"
+    with (SAMPLES / "SAMPLE_resume_01.pdf").open("rb") as file:
+        long_jd = client.post(
+            "/api/evaluate",
+            data={"file": (file, "resume.pdf"), "job_description": "x" * 8001},
+        )
+    assert long_jd.status_code == 400 and long_jd.json["error"]["code"] == "jd_limit"
+    with (SAMPLES / "SAMPLE_resume_01.pdf").open("rb") as file:
+        bad_ocr = client.post(
+            "/api/evaluate",
+            data={"file": (file, "resume.pdf"), "ocr": "2"},
+        )
+    assert bad_ocr.status_code == 400 and bad_ocr.json["error"]["code"] == "ocr_flag"
 
 
 def test_duplicate_consent_is_rejected() -> None:

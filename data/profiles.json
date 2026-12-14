@@ -1,0 +1,82 @@
+{
+  "profiles": {
+    "us_student": {
+      "name": "US/Canada · Student/Fresher",
+      "region": "US/Canada",
+      "level": "Student/Fresher",
+      "expected_pages": 1,
+      "photo_allowed": false,
+      "dob_allowed": false,
+      "marital_status_allowed": false,
+      "weight_projects": 1.5,
+      "weight_certifications": 1.5,
+      "personal_statement_expected": true,
+      "description": "In the US/Canada, photos, DOB, and marital status are discouraged to reduce hiring bias. One page is standard for students."
+    },
+    "us_experienced": {
+      "name": "US/Canada · Experienced",
+      "region": "US/Canada",
+      "level": "Experienced",
+      "expected_pages": 2,
+      "photo_allowed": false,
+      "dob_allowed": false,
+      "marital_status_allowed": false,
+      "weight_projects": 0.5,
+      "weight_certifications": 0.5,
+      "personal_statement_expected": false,
+      "description": "In the US/Canada, experienced candidates typically use 2 pages. Personal statements are less common than professional summaries."
+    },
+    "uk_student": {
+      "name": "UK/Ireland · Student/Fresher",
+      "region": "UK/Ireland",
+      "level": "Student/Fresher",
+      "expected_pages": 1,
+      "photo_allowed": false,
+      "dob_allowed": false,
+      "marital_status_allowed": false,
+      "weight_projects": 1.5,
+      "weight_certifications": 1.0,
+      "personal_statement_expected": true,
+      "description": "UK CVs for students are typically 1-2 pages. Photos are not standard."
+    },
+    "eu_student": {
+      "name": "EU · Student/Fresher",
+      "region": "EU",
+      "level": "Student/Fresher",
+      "expected_pages": 2,
+      "photo_allowed": true,
+      "dob_allowed": true,
+      "marital_status_allowed": false,
+      "weight_projects": 1.5,
+      "weight_certifications": 1.0,
+      "personal_statement_expected": true,
+      "description": "EU CVs may include photo and date of birth. 2 pages is common for students."
+    },
+    "gulf_student": {
+      "name": "Gulf/Middle East · Student/Fresher",
+      "region": "Gulf/Middle East",
+      "level": "Student/Fresher",
+      "expected_pages": 2,
+      "photo_allowed": true,
+      "dob_allowed": true,
+      "marital_status_allowed": true,
+      "weight_projects": 1.5,
+      "weight_certifications": 1.0,
+      "personal_statement_expected": true,
+      "description": "Gulf CVs often include photo, DOB, nationality, and marital status. 2 pages is common."
+    },
+    "southasia_student": {
+      "name": "South Asia · Student/Fresher",
+      "region": "South Asia",
+      "level": "Student/Fresher",
+      "expected_pages": 2,
+      "photo_allowed": true,
+      "dob_allowed": true,
+      "marital_status_allowed": false,
+      "weight_projects": 1.5,
+      "weight_certifications": 1.5,
+      "personal_statement_expected": true,
+      "description": "South Asian CVs for freshers are often 2 pages with strong emphasis on projects and certifications."
+    }
+  }
+}

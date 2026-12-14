@@ -44,6 +44,13 @@ def test_inline_alias_and_no_invented_company() -> None:
     assert profile.experience[0].bullets == ["Wrote tests"]
 
 
+def test_date_range_is_not_treated_as_a_phone_number() -> None:
+    profile = detect_sections(
+        "SAMPLE Candidate\n2023 - 2024\nExperience\nDeveloper | Fictional Studio\n- Built tests"
+    ).profile
+    assert profile.phone is None
+
+
 def test_multicolumn_pdf_preserves_sections_and_wrapped_evidence() -> None:
     from io import BytesIO
 
@@ -88,6 +95,7 @@ def test_multicolumn_pdf_preserves_sections_and_wrapped_evidence() -> None:
         "start": "Jan 2023",
         "end": "Present",
         "bullets": ["Built an inventory pipeline and cut review time by 25%", "Wrote SQL checks"],
+        "headers": ["Data Analyst", "Fictional Labs", "Jan 2023 - Present"],
     }
 
 

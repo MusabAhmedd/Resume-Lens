@@ -45,8 +45,8 @@ def main() -> int:
         )
     expected = json.loads((ROOT / "expected.json").read_text(encoding="utf-8"))
     fixtures = {path.name: path for path in (ROOT / "samples").glob("SAMPLE_resume_*")}
-    if len(expected) != 10 or fixtures.keys() != expected.keys():
-        print("FAILED: fixtures and 10 labelled expectations must match exactly.")
+    if fixtures.keys() != expected.keys():
+        print("FAILED: fixtures and expected.json labels must match exactly.")
         return 1
     groups: dict[str, list[list[int]]] = {"strong": [], "weak": []}
     range_pass = flags = partial = 0

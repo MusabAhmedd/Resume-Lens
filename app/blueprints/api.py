@@ -7,7 +7,7 @@ from flask import Blueprint, Response, current_app, make_response, request, send
 from werkzeug.datastructures import FileStorage
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from app.services.parser import UploadError, clean_text, parse_upload
+from app.services.parser import ParsedDocument, UploadError, clean_text, parse_upload
 from app.services.pdf_export import export_pdf
 from app.services.report import (
     SAMPLES,
@@ -16,7 +16,10 @@ from app.services.report import (
     ReportRecord,
     ReportStore,
     assemble_report,
+    build_jd_results,
 )
+from app.services.rubric import combine_scores, score_rules
+from app.services.sections import detect_sections
 
 api = Blueprint("api", __name__)
 SAMPLE_FILES = {"strong": "SAMPLE_resume_01.pdf", "developing": "SAMPLE_resume_guided.docx"}
@@ -49,10 +52,11 @@ def same_origin_writes() -> Response | None:
             parsed = urlsplit(origin)
         except ValueError:
             return error_response("origin", "Invalid origin.", 403)
-        if parsed.netloc.casefold() != request.host.casefold() or parsed.scheme not in {
-            "https",
-            "http",
-        }:
+        if (
+            parsed.netloc.casefold() != request.host.casefold()
+            or parsed.scheme not in {"https", "http"}
+            or parsed.scheme != request.scheme
+        ):
             return error_response("origin", "Cross-site submissions are not allowed.", 403)
     return None
 
@@ -78,8 +82,9 @@ def _response(record: ReportRecord) -> Response:
     return response
 
 
-def _publish(record: ReportRecord) -> Response:
-    _store().put(record)
+def _publish(record: ReportRecord, save: bool = True) -> Response:
+    if save:
+        _store().put(record)
     return _response(record)
 
 
@@ -95,7 +100,7 @@ def evaluate() -> Response:
         return error_response(
             "missing_file", "Attach exactly one resume using the file field.", 400
         )
-    fields = {"job_description", "ocr", "ai_consent"}
+    fields = {"job_description", "ocr", "ai_consent", "save"}
     if set(request.form) - fields or any(len(request.form.getlist(key)) > 1 for key in fields):
         return error_response("invalid_fields", "Send at most one value per form field.", 400)
     analyzer: Analyzer | None = current_app.extensions["reviewer"]
@@ -118,6 +123,9 @@ def evaluate() -> Response:
     ocr = request.form.get("ocr", "0")
     if ocr not in {"0", "1"}:
         return error_response("ocr_flag", "The ocr flag must be 0 or 1.", 400)
+    save = request.form.get("save", "1")
+    if save not in {"0", "1"}:
+        return error_response("save_flag", "The save flag must be 0 or 1.", 400)
     slot: BoundedSemaphore = current_app.extensions["eval_slot"]
     if not slot.acquire(blocking=False):
         response = error_response("busy", "The evaluator is busy. Try again in a few seconds.", 429)
@@ -132,9 +140,63 @@ def evaluate() -> Response:
             return error_response(exc.code, str(exc), 400)
         finally:
             files[0].close()
-        return _publish(assemble_report(document, clean_text(raw_jd), analyzer=analyzer))
+        return _publish(
+            assemble_report(document, clean_text(raw_jd), analyzer=analyzer),
+            save=save == "1",
+        )
     finally:
         slot.release()
+
+
+@api.post("/api/rewrite-score")
+def rewrite_score() -> Response:
+    if request.mimetype != "application/json":
+        return error_response("json_required", "Send JSON body.", 400)
+    data = request.get_json(silent=True) or {}
+    text = data.get("text", "")
+    if not text or not any(c.isalnum() for c in text):
+        return error_response("empty_text", "No readable text provided.", 400)
+    jd = clean_text(data.get("job_description", ""))
+    if len(jd) > 8000:
+        return error_response(
+            "jd_limit", "The job description must be at most 8,000 characters.", 400
+        )
+    document = ParsedDocument(text=text, kind="pdf", pages=1, has_tables=False)
+    sections = detect_sections(document.text)
+    rules = score_rules(document, sections)
+    overall, subscores = combine_scores(rules.subscores, {})
+    return make_response(
+        {
+            "overall": overall,
+            "subscores": subscores.model_dump(mode="json"),
+            "evidence": [e.model_dump(mode="json") for e in rules.evidence],
+        }
+    )
+
+
+@api.post("/api/evaluate-multi")
+def evaluate_multi() -> Response:
+    if request.mimetype != "application/json":
+        return error_response("json_required", "Send JSON body.", 400)
+    data = request.get_json(silent=True) or {}
+    text = data.get("text", "")
+    if not text or not any(c.isalnum() for c in text):
+        return error_response("empty_text", "No readable text provided.", 400)
+    job_descriptions = data.get("job_descriptions", [])
+    if not isinstance(job_descriptions, list) or len(job_descriptions) > 5:
+        return error_response("jd_limit", "Send up to 5 job descriptions as a list.", 400)
+    document = ParsedDocument(text=text, kind="pdf", pages=1, has_tables=False)
+    sections = detect_sections(document.text)
+    rules = score_rules(document, sections)
+    overall, subscores = combine_scores(rules.subscores, {})
+    jd_results = build_jd_results(document, sections, job_descriptions)
+    return make_response(
+        {
+            "overall": overall,
+            "subscores": subscores.model_dump(mode="json"),
+            "jd_results": [r.model_dump(mode="json") for r in jd_results],
+        }
+    )
 
 
 @api.post("/api/demo/<sample>")
@@ -179,8 +241,11 @@ def export_report(report_id: str) -> Response:
     record = _find(report_id)
     if not record:
         return error_response("not_found", "Report not found or expired.", 404)
+    redact = request.args.get("redact_pii", "0")
+    if redact not in {"0", "1"}:
+        return error_response("redact_flag", "The redact_pii flag must be 0 or 1.", 400)
     return send_file(
-        export_pdf(record),
+        export_pdf(record, redact_pii=redact == "1"),
         mimetype="application/pdf",
         as_attachment=True,
         download_name="resume-evaluation.pdf",

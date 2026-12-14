@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="A resume review studio with clear scores, ATS checks, and evidence-based rewrites.">
-  <title>ResumeLens — Resume Review Studio</title>
+  <meta name="description" content="Upload your resume for a scored review, ATS checks, and rewrites that only use facts you can back up.">
+  <meta name="color-scheme" content="light dark">
+  <title>ResumeLens: know what to fix before you apply</title>
   <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}" type="image/svg+xml">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/instrument-sans-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='studio.css') }}">
   <script defer src="{{ url_for('static', filename='studio.js') }}"></script>
 </head>
@@ -12,73 +15,140 @@
 {% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="{{ url_for('static', filename='icons.svg') }}#{{ name }}"></use></svg>{% endmacro %}
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="shell nav">
-  <a class="brand" href="{{ url_for('ui.index') }}"><img src="{{ url_for('static', filename='mark.svg') }}" width="37" height="37" alt="">Resume<span>Lens</span></a>
-  <nav aria-label="Main navigation"><a href="#workflow">How it works</a><a href="{{ url_for('ui.docs') }}">API docs {{ icon('arrow-up') }}</a></nav>
-  <span class="nav-tag"><i></i> REVIEW STUDIO</span>
+  <a class="brand" href="{{ url_for('ui.index') }}"><img src="{{ url_for('static', filename='mark.svg') }}" width="32" height="32" alt="">ResumeLens</a>
+  <nav aria-label="Main navigation"><a href="#demo">Example review</a><a href="#workflow">How it works</a><a href="{{ url_for('ui.docs') }}">API docs {{ icon('arrow-up') }}</a></nav>
 </div></header>
 <main id="main" class="shell">
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="eyebrow"><span></span> THE RESUME REVIEW STUDIO</div>
-    <h1 id="hero-title">See your resume<br>in a <em>better light.</em></h1>
-    <p>Get a clear score, find what’s missing, and turn vague bullets into evidence-backed accomplishments.</p>
-  </section>
   <div class="workspace" id="workspace">
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">Know what to fix before you apply.</h1>
+      <p class="lede">Upload your resume for a score out of 100, the exact lines that earned or lost points, and rewrites that only use facts you can back up.</p>
+      <ul class="assure">
+        <li>{{ icon('check') }} <span>Your file is deleted as soon as it is read</span></li>
+        <li>{{ icon('check') }} <span>{% if live %}AI review is opt-in; rules-only by default{% else %}Rules-only review, no AI provider involved{% endif %}</span></li>
+        <li>{{ icon('check') }} <span>Every point links to a line in your resume</span></li>
+      </ul>
+      <a class="text-button hero-link" href="#demo">See an example review first {{ icon('arrow') }}</a>
+    </section>
     <section class="panel upload" aria-labelledby="upload-title">
-      <div class="section-tag"><span class="section-number">01</span> NEW REVIEW</div>
-      <h2 id="upload-title">Analyze your resume</h2><p class="muted intro">Upload your latest version to see how it reads.</p>
+      <h2 id="upload-title">Analyze your resume</h2>
+      <p class="muted intro">PDF or DOCX, up to 5 MB.</p>
       <form id="review-form" novalidate>
         <div class="drop" id="dropzone">
           <input type="file" id="resume-file" name="file" accept=".pdf,.docx" aria-label="Resume document" aria-describedby="file-guidance" tabindex="-1">
-          <span class="upload-icon">{{ icon('upload') }}</span><p id="file-name">Drag &amp; drop your resume</p>
-          <button id="browse" type="button" class="text-button">Browse files</button><span id="file-guidance">PDF or DOCX · up to 5 MB</span>
+          <span class="upload-icon">{{ icon('upload') }}</span>
+          <p id="file-name">Drop your resume here</p>
+          <span id="file-guidance">PDF or DOCX, up to 5 MB</span>
+          <button id="browse" type="button" class="button ghost">Choose a file</button>
         </div>
-        <details class="opt" id="jd-option"><summary>{{ icon('target') }} <span>Add a job description</span> <small>Optional</small> {{ icon('chevron') }}</summary>
-          <div class="jd-input"><label for="job-description">Paste the job description</label><textarea id="job-description" name="job_description" maxlength="8000" rows="4" placeholder="Paste the role’s requirements and responsibilities…"></textarea><span id="jd-count" aria-hidden="true">0 / 8,000</span></div>
+        <details class="opt" id="jd-option"><summary>{{ icon('target') }} <span>Match against a job description</span> <small>Optional</small> {{ icon('chevron') }}</summary>
+          <div class="jd-input"><label for="job-description">Paste the job description</label><textarea id="job-description" name="job_description" maxlength="8000" rows="5" placeholder="Paste the role’s requirements and responsibilities…"></textarea><span id="jd-count" aria-hidden="true">0 / 8,000</span></div>
         </details>
-        {% if ocr %}<label class="ocr" id="ocr-option" hidden><input id="ocr" type="checkbox" name="ocr" value="1"> Try local OCR for scanned PDFs (English)</label>{% endif %}
-        {% if live %}<label class="ocr"><input id="consent" type="checkbox"> Use Groq AI: send redacted resume text and any job description. Leave unchecked for a rules-only review.</label>{% endif %}
+        {% if ocr %}<label class="check-row" id="ocr-option" hidden><input id="ocr" type="checkbox" name="ocr" value="1"> <span>Try local OCR for scanned PDFs (English)</span></label>{% endif %}
+        {% if live %}<label class="check-row"><input id="consent" type="checkbox"> <span>Use Groq AI: send redacted resume text and any job description. Leave unchecked for a rules-only review.</span></label>{% endif %}
         <button class="button primary" id="submit" type="submit">{{ icon('spark') }} <span>Analyze resume</span> {{ icon('arrow') }}</button>
         <p class="status" id="form-status" role="status" aria-live="polite"></p>
       </form>
-      <details class="privacy"><summary>{{ icon('shield') }} Data handling and deletion {{ icon('chevron') }}</summary>
+      <details class="privacy"><summary>{{ icon('shield') }} <span>Data handling and deletion</span> {{ icon('chevron') }}</summary>
         <p>Files are removed after parsing. Reports live in server memory for up to {{ ttl }} minutes or until deleted; anyone with the report ID can access it until then.</p>
         {% if live %}<p>Detected contact details are masked before AI review; other personal information may remain. Review your file and job description before submitting.</p>{% else %}<p>This server is in rules-only mode. Uploads and samples are not sent to an AI provider.</p>{% endif %}
       </details>
     </section>
-    <aside class="panel demo" aria-labelledby="demo-title">
-      <div class="section-tag"><span class="section-number">02</span> GUIDED DEMO</div>
-      <h2 id="demo-title">Take a test drive</h2><p class="muted intro">Explore a complete review with a fictional resume. No upload or API key needed.</p>
-      <div class="report-preview" aria-hidden="true">
-        <div class="preview-top"><span>{{ icon('file') }} RESUME DIAGNOSTICS</span><span class="sample-pill">SAMPLE</span></div>
-        <div class="preview-body">
-          <div class="mini-gauge"><svg viewBox="0 0 124 124"><circle cx="62" cy="62" r="54"/><circle class="mini-progress" cx="62" cy="62" r="54" pathLength="100" stroke-dasharray="{{ preview.overall }} 100"/></svg><div><strong>{{ preview.overall }}</strong><small>OVERALL</small></div></div>
-          <div class="bars">{% for key, value in preview.subscores.model_dump().items() %}<div class="bar"><div><span>{{ 'ATS' if key == 'ats' else key.title() }}</span><b>{{ value }}</b></div><progress value="{{ value }}" max="100"></progress></div>{% endfor %}</div>
-        </div>
-        <div class="preview-foot"><i></i> Evidence-based scoring <span>05 DIMENSIONS</span></div>
-      </div>
-      <button type="button" class="button secondary" data-sample="developing" id="sample-main">{{ icon('file') }} <span>Run sample review</span> {{ icon('arrow') }}</button>
-      <button type="button" class="text-button sample-alt" data-sample="strong">Try the stronger SAMPLE instead {{ icon('arrow-up') }}</button>
-      <p id="demo-status" class="status" role="status" aria-live="polite"></p>
-    </aside>
   </div>
+
+  <section class="demo" id="demo" aria-labelledby="demo-title">
+    <div class="demo-copy">
+      <h2 id="demo-title">See a finished review first</h2>
+      <p class="muted">This sample uses a fictional resume. No upload or API key needed.</p>
+      <div class="demo-score" aria-label="Sample overall score {{ preview.overall }} out of 100">
+        <div class="mini-gauge" aria-hidden="true"><svg viewBox="0 0 124 124"><circle cx="62" cy="62" r="54"/><circle class="mini-progress" cx="62" cy="62" r="54" pathLength="100" stroke-dasharray="{{ preview.overall }} 100"/></svg><div><strong>{{ preview.overall }}</strong><small>of 100</small></div></div>
+        <div class="bars" aria-hidden="true">{% for key, value in preview.subscores.model_dump().items() %}<div class="bar"><div><span>{{ 'ATS' if key == 'ats' else key.title() }}</span><b>{{ value }}</b></div><progress value="{{ value }}" max="100"></progress></div>{% endfor %}</div>
+      </div>
+      <button type="button" class="button primary" data-sample="developing" id="sample-main">{{ icon('file') }} <span>Run sample review</span> {{ icon('arrow') }}</button>
+      <button type="button" class="text-button sample-alt" data-sample="strong">Try the stronger sample instead</button>
+      <p id="demo-status" class="status" role="status" aria-live="polite"></p>
+    </div>
+    <figure class="sheet" aria-label="Example of an annotated resume">
+      <div class="annot head"><div class="line"><p class="sheet-name">Sana Malik</p><p class="sheet-role">Junior data analyst, Karachi</p></div></div>
+      <div class="annot"><div class="line"><h3>Experience</h3></div></div>
+      <div class="annot"><div class="line"><p><mark class="mark-earned">Cut weekly reporting time by 62% by automating Excel exports with Python.</mark></p></div><p class="note earned"><b>+4</b> Result with a number</p></div>
+      <div class="annot"><div class="line"><p><mark class="mark-lost">Responsible for data cleaning and helping the team.</mark></p></div><p class="note lost"><b>−6</b> Duty with no outcome</p></div>
+      <div class="annot"><div class="line"><h3>Skills</h3></div></div>
+      <div class="annot last"><div class="line"><p><mark class="mark-warn">Python, SQL, Docker, Kubernetes, Tableau</mark></p></div><p class="note warn"><b>?</b> Docker and Kubernetes appear in no project</p></div>
+    </figure>
+  </section>
+
   <section id="results" class="results" aria-labelledby="results-title" hidden>
-    <div class="result-head"><div><div class="section-tag"><span class="section-number">03</span> REVIEW REPORT</div><h2 id="results-title" tabindex="-1">Your resume review</h2><p class="muted" id="report-subtitle"></p></div>
-      <div class="result-buttons"><button type="button" class="button secondary" id="export">{{ icon('download') }} Export PDF</button><button type="button" class="button danger" id="delete">{{ icon('trash') }} Delete report</button></div>
+    <div class="result-head"><div><h2 id="results-title" tabindex="-1">Your resume review</h2><p class="mode-pill" id="report-subtitle"></p></div>
+      <div class="result-buttons"><button type="button" class="button ghost" id="export">{{ icon('download') }} <span>Export PDF</span></button><button type="button" class="button danger" id="delete">{{ icon('trash') }} <span>Delete report</span></button></div>
     </div>
     <p class="status" id="report-status" role="status" aria-live="polite"></p><ul id="warnings" class="warnings" hidden></ul>
     <div class="scores">
-      <article class="panel metric"><div class="section-tag">OVERALL SCORE</div><div class="score gauge" id="gauge" role="img"><svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="68"/><circle id="score-ring" cx="80" cy="80" r="68" pathLength="100"/></svg><div><strong id="score-value"></strong><small>OUT OF 100</small></div></div><p class="muted" id="score-label"></p></article>
-      <article class="panel metric radar-panel"><div class="section-tag">SCORE BREAKDOWN</div><svg id="radar" viewBox="0 0 300 220" role="img" aria-label="Radar chart of five resume subscores"></svg><ul id="score-values" aria-label="Subscores" class="score-values"></ul></article>
-      <article class="panel metric jd-panel"><div class="section-tag">JD KEYWORD MATCH</div><div id="jd-result"></div></article>
+      <article class="panel metric overall"><h3 class="metric-title">Overall score</h3><div class="score gauge" id="gauge" role="img"><svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="68"/><circle id="score-ring" cx="80" cy="80" r="68" pathLength="100"/></svg><div><strong id="score-value"></strong><small>out of 100</small></div></div><p class="score-label" id="score-label"></p></article>
+      <article class="panel metric radar-panel"><h3 class="metric-title">Score breakdown</h3><svg id="radar" viewBox="0 0 300 220" role="img" aria-label="Radar chart of five resume subscores"></svg><ul id="score-values" aria-label="Subscores" class="score-values"></ul></article>
+      <article class="panel metric jd-panel"><h3 class="metric-title">Job description match</h3><div id="jd-result"></div></article>
     </div>
-    <details class="panel result-section" open><summary><span>{{ icon('spark') }} Prioritized rewrites</span>{{ icon('chevron') }}</summary><p class="muted section-copy">Replace bracketed placeholders only with details you can verify.</p><div id="rewrites"></div></details>
-    <details class="panel result-section" open><summary><span>{{ icon('layers') }} Skills inventory</span>{{ icon('chevron') }}</summary><div id="skills" class="skill-grid"></div></details>
-    <details class="panel result-section"><summary><span>{{ icon('shield') }} Structure &amp; ATS checks</span>{{ icon('chevron') }}</summary><div class="checks"><div><h3>Structure notes</h3><ul id="structure"></ul></div><div><h3>ATS notes</h3><ul id="ats"></ul></div></div></details>
+
+    <nav class="result-nav" aria-label="Report sections">
+      <a href="#sec-wins">Quick wins</a><a href="#sec-xray">Resume X-ray</a><a href="#sec-problems">Problems and fixes</a><a href="#sec-rewrites">Rewrites</a><a href="#sec-lab">Bullet lab</a><a href="#sec-audit">Skill proof</a><a href="#sec-skim">Recruiter skim</a><a href="#sec-ats">ATS parsers</a><a href="#sec-inventory">Skills</a><a href="#sec-checks">Checks</a>
+    </nav>
+
+    <details class="panel result-section" id="sec-wins" open><summary><span>{{ icon('spark') }} Quick wins</span>{{ icon('chevron') }}</summary>
+      <p class="muted section-copy">Top fixes by impact per minute. Projected gains are estimates, capped at 100 per dimension.</p>
+      <div id="quick-wins"></div>
+    </details>
+
+    <div class="xray" id="sec-xray">
+      <details class="panel result-section" open><summary><span>{{ icon('file') }} Your resume</span>{{ icon('chevron') }}</summary>
+        <p class="muted section-copy">Green lines earned points. Red lines cost points.</p>
+        <div class="resume-view" id="resume-view"><pre id="resume-text"></pre></div>
+      </details>
+      <details class="panel result-section" open><summary><span>{{ icon('eye') }} Why this score?</span>{{ icon('chevron') }}</summary>
+        <div class="evidence-filters" role="group" aria-label="Filter evidence">
+          <button type="button" class="filter-chip active" data-dim="all">All</button>
+          <button type="button" class="filter-chip" data-dim="content">Content</button>
+          <button type="button" class="filter-chip" data-dim="structure">Structure</button>
+          <button type="button" class="filter-chip" data-dim="skills">Skills</button>
+          <button type="button" class="filter-chip" data-dim="impact">Impact</button>
+          <button type="button" class="filter-chip" data-dim="ats">ATS</button>
+          <button type="button" class="filter-chip" data-sev="warn">Warnings</button>
+          <button type="button" class="filter-chip" data-sev="info">Earned</button>
+        </div>
+        <div id="evidence-list" class="evidence-list"></div>
+        <p class="muted empty-copy" id="evidence-empty" hidden>Nothing matches this filter.</p>
+      </details>
+    </div>
+
+    <details class="panel result-section" id="sec-problems" open><summary><span>{{ icon('alert-triangle') }} Problems and fixes</span>{{ icon('chevron') }}</summary><div id="pairs" class="pairs"></div></details>
+    <details class="panel result-section" id="sec-rewrites"><summary><span>{{ icon('edit') }} Prioritized rewrites</span>{{ icon('chevron') }}</summary><p class="muted section-copy">Replace bracketed placeholders only with details you can verify.</p><div id="rewrites"></div></details>
+    <details class="panel result-section" id="sec-lab"><summary><span>{{ icon('edit') }} Bullet lab</span>{{ icon('chevron') }}</summary>
+      <p class="muted section-copy">Rewrite weak bullets honestly. Fill in only what you can verify; placeholders stay if left blank.</p>
+      <div id="bullet-lab"></div>
+    </details>
+    <details class="panel result-section" id="sec-audit"><summary><span>{{ icon('layers') }} Skill proof audit</span>{{ icon('chevron') }}</summary>
+      <p class="muted section-copy">Proven: used in a bullet with a metric. Mentioned: used in a bullet. Unsupported: only in the skills list.</p>
+      <div id="skill-audit"></div>
+    </details>
+    <details class="panel result-section" id="sec-skim"><summary><span>{{ icon('target') }} Recruiter skim</span>{{ icon('chevron') }}</summary>
+      <p class="muted section-copy">A heuristic simulation of what a recruiter notices in six seconds. It is not eye-tracking data.</p>
+      <div id="skim-summary"><p id="skim-score"></p><ul id="skim-seen"></ul><ul id="skim-missing"></ul></div>
+    </details>
+    <details class="panel result-section" id="sec-ats"><summary><span>{{ icon('layers') }} ATS parser simulator</span>{{ icon('chevron') }}</summary>
+      <p class="muted section-copy">How different ATS parsers might read your resume. Heuristic simulation only.</p>
+      <div id="ats-sim"></div>
+    </details>
+    <details class="panel result-section" id="sec-inventory"><summary><span>{{ icon('layers') }} Skills inventory</span>{{ icon('chevron') }}</summary><div id="skills" class="skill-grid"></div></details>
+    <details class="panel result-section" id="sec-checks"><summary><span>{{ icon('shield') }} Structure and ATS checks</span>{{ icon('chevron') }}</summary><div class="checks"><div><h3>Structure notes</h3><ul id="structure"></ul></div><div><h3>ATS notes</h3><ul id="ats"></ul></div></div></details>
   </section>
+
   <section class="workflow" id="workflow" aria-labelledby="workflow-title">
-    <div class="section-tag" id="workflow-title">HOW IT WORKS</div>
-    <div class="steps"><article>{{ icon('file') }}<div><h3>Read the document</h3><p>Extract text and identify resume sections.</p></div></article><article>{{ icon('target') }}<div><h3>Score the evidence</h3><p>Check content, structure, skills, impact and ATS readability.</p></div></article><article>{{ icon('spark') }}<div><h3>Make the next edit</h3><p>Review prioritized rewrites, then export your notes.</p></div></article></div>
+    <h2 id="workflow-title">How a review works</h2>
+    <ol class="steps">
+      <li><span class="step-n" aria-hidden="true">1</span><div><h3>Read the document</h3><p>Extract the text and find your resume sections.</p></div></li>
+      <li><span class="step-n" aria-hidden="true">2</span><div><h3>Score the evidence</h3><p>Check content, structure, skills, impact and ATS readability.</p></div></li>
+      <li><span class="step-n" aria-hidden="true">3</span><div><h3>Make the next edit</h3><p>Work through prioritized rewrites, then export your notes.</p></div></li>
+    </ol>
   </section>
 </main>
-<footer class="shell footer"><span>ResumeLens <b>·</b> Internee.pk internship project</span><a href="{{ url_for('ui.docs') }}">API documentation {{ icon('arrow-up') }}</a></footer>
+<footer class="shell footer"><span>ResumeLens, an Internee.pk internship project</span><a href="{{ url_for('ui.docs') }}">API documentation {{ icon('arrow-up') }}</a></footer>
 </body></html>

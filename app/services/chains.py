@@ -29,7 +29,7 @@ STAGES: dict[str, type[Schema]] = {
 PLACEHOLDERS = {"[add metric]", "[add scope]", "[add outcome]"}
 FILLER = re.compile(r"^(?:Was responsible for |Responsible for |I was |I |Was )", re.I)
 MAX_REVIEW_CHARS = 12_000
-MAX_RATE_LIMIT_WAIT = 8.0
+MAX_RATE_LIMIT_WAIT = 15.0
 
 
 class ProviderCooldown(Exception):
@@ -234,9 +234,9 @@ class Reviewer:
                 output = self._run(stage, payload, deadline)
             except ProviderCooldown:
                 review.warnings.append(
-                    "Groq rate-limited the review. The affected and remaining stages used local checks."
+                    f"The {stage.replace('_', ' ')} model review is rate-limited. Other stages continue."
                 )
-                break
+                continue
             if output is None:
                 review.warnings.append(
                     f"The {stage.replace('_', ' ')} model review is unavailable. Other checks still apply."

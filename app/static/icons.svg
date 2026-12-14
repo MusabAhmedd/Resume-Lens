@@ -10,4 +10,8 @@
 <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v13m-4-4 4 4 4-4M4 17v4h16v-4"/></symbol>
 <symbol id="trash" viewBox="0 0 24 24"><path d="M4 6h16m-6 0V3h-4v3m8 0-1 15H7L6 6m4 4v7m4-7v7"/></symbol>
 <symbol id="layers" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zm0 4 9 5 9-5m-18 4 9 5 9-5"/></symbol>
+<symbol id="alert-triangle" viewBox="0 0 24 24"><path d="M12 3.5 2.8 19.5h18.4zM12 10v4.2m0 2.8v.01"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>

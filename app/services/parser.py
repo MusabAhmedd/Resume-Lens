@@ -215,7 +215,10 @@ def parse_upload(file: FileStorage, max_upload: int, *, allow_ocr: bool = False)
         stream.seek(0)
         if not header:
             raise UploadError("empty_file", "The uploaded file is empty.")
-        detected = magic.from_buffer(header, mime=True)
+        try:
+            detected = magic.from_buffer(header, mime=True)
+        except Exception:
+            raise UploadError("file_type", "The file type could not be verified.") from None
         if ext == ".pdf" and (not header.startswith(b"%PDF-") or detected != PDF):
             raise UploadError("file_type", "The file bytes do not match a PDF.")
         if ext == ".docx" and (

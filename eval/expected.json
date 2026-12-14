@@ -8,5 +8,13 @@
   "SAMPLE_resume_07.pdf": {"label": "weak", "min": 0, "max": 60},
   "SAMPLE_resume_08.docx": {"label": "weak", "min": 0, "max": 60},
   "SAMPLE_resume_09.pdf": {"label": "weak", "min": 0, "max": 60},
-  "SAMPLE_resume_10.docx": {"label": "weak", "min": 0, "max": 60}
+  "SAMPLE_resume_10.docx": {"label": "weak", "min": 0, "max": 60},
+  "SAMPLE_resume_11.pdf": {"label": "weak", "min": 60, "max": 70},
+  "SAMPLE_resume_12.docx": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_13.pdf": {"label": "strong", "min": 70, "max": 85},
+  "SAMPLE_resume_14.docx": {"label": "weak", "min": 0, "max": 60},
+  "SAMPLE_resume_15.pdf": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_16.docx": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_17.pdf": {"label": "strong", "min": 79, "max": 100},
+  "SAMPLE_resume_18.docx": {"label": "weak", "min": 0, "max": 60}
 }

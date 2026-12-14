@@ -1,0 +1,70 @@
+ResumeLens verification session — 2026-11-21 (live Groq)
+========================================================
+
+This session ran the live Groq provider for the first time. All earlier evidence
+(`docs/eval/session-2026-11-20.txt`) is retained unchanged.
+
+Environment
+-----------
+Host: Windows, PowerShell; Python 3.12.4 in .venv; Docker Desktop 29.1.3.
+Groq key: provided via GROQ_API_KEY environment variable (never committed or logged).
+Model: openai/gpt-oss-20b — confirmed available via the Groq SDK models.list() call.
+Application mode: LIVE AI for the evaluation script and one API smoke test;
+rules-only for the browser walkthrough (no key in that shell).
+
+Live synthetic evaluation
+------------------------
+$ $env:GROQ_API_KEY="<provided>"; python -m eval.run_eval --mode live --runs 3 --request-spacing 10.0
+
+SAMPLE_resume_01.pdf strong scores=[95, 95, 95] range_pass=3/3 SD=0.00
+SAMPLE_resume_02.docx strong scores=[97, 97, 95] range_pass=3/3 SD=0.94
+SAMPLE_resume_03.pdf strong scores=[96, 96, 96] range_pass=3/3 SD=0.00
+SAMPLE_resume_04.docx strong scores=[87, 88, 87] range_pass=3/3 SD=0.47
+SAMPLE_resume_05.pdf strong scores=[88, 89, 89] range_pass=3/3 SD=0.47
+SAMPLE_resume_06.docx weak scores=[23, 25, 23] range_pass=3/3 SD=0.94
+SAMPLE_resume_07.pdf weak scores=[40, 41, 40] range_pass=3/3 SD=0.47
+SAMPLE_resume_08.docx weak scores=[16, 15, 15] range_pass=3/3 SD=0.47
+SAMPLE_resume_09.pdf weak scores=[40, 41, 41] range_pass=3/3 SD=0.47
+SAMPLE_resume_10.docx weak scores=[34, 38, 34] range_pass=3/3 SD=1.89
+Range checks: 30/30; strong > weak pairs: 75/75; partial live reports: 3
+Variance flags: 0
+
+- All 30 scores fell inside their labelled ranges.
+- All 75 strong-over-weak pairwise comparisons held.
+- Per-sample population SD never exceeded 5.
+- 3 of 30 runs were "partial": one stage received malformed structured output
+  and the pipeline downgraded to rules for that stage rather than failing.
+  This is the designed fallback, not a failure.
+- Provider latency per stage (first attempt, sampled): skills ~0.6-1.3s,
+  structure ~0.9-1.8s, experience ~0.7-2.5s, ats ~0.8-2.8s, jd_match ~0.2-0.7s.
+
+Live end-to-end API smoke (server started with GROQ_API_KEY set)
+---------------------------------------------------------------
+- POST /api/evaluate with ai_consent=1 -> 200, X-Report-Mode: ai, overall 96
+  (real Groq judgements across all five stages).
+- POST /api/evaluate with ai_consent=0 -> 200, X-Report-Mode: rules (no provider call).
+- POST /api/evaluate with no consent -> 400 consent_required.
+- POST /api/demo/developing -> 200, X-Report-Mode: sample (never calls the provider,
+  even with a key configured).
+
+Browser walkthrough (rules-only shell, no key)
+---------------------------------------------
+$ RESUMELENS_URL=http://127.0.0.1:8000 npm --prefix tests/browser test
+Desktop demo, radar, rewrite comparison, PDF download, and server-side deletion: PASS
+Drag-and-drop PDF, real API upload, and keyword comparison: PASS
+Local Swagger UI renders the OpenAPI routes: PASS
+390 px touch viewport, no horizontal overflow, and no page errors: PASS
+
+Python and static checks (unchanged from 2026-11-20)
+----------------------------------------------------
+$ ruff check .            -> All checks passed!
+$ ruff format --check .   -> 36 files already formatted
+$ python -m pytest -q     -> 65 passed, 1 skipped (OCR needs Tesseract on the host)
+
+Still not run
+------------
+- Hosted GitHub Actions: workflow configuration inspected locally, not run on GitHub.
+- Public Render deployment: manifest inspected; no account/URL supplied or verified.
+- Docker Compose build/health: Docker Desktop's Linux engine would not start in this
+  sandbox (WSL distro unavailable); the Dockerfile, Compose file, health check and
+  non-root runtime were inspected and are unchanged from the 2026-11-20 evidence run.

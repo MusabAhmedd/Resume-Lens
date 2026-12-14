@@ -1,3 +1,4 @@
+import re
 from io import BytesIO
 from xml.sax.saxutils import escape
 
@@ -10,6 +11,17 @@ from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer, T
 from app.services.parser import clean_text
 from app.services.report import ReportRecord
 
+PHONE_RE = re.compile(r"(\+?\d[\d\s\-()]{7,}\d)")
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def redact_pii_text(text: str) -> str:
+    """Mask PII in text for export."""
+    text = EMAIL_RE.sub("[email redacted]", text)
+    text = PHONE_RE.sub("[phone redacted]", text)
+    return text
+
+
 NAVY = colors.HexColor("#10263a")
 TEAL = colors.HexColor("#00685b")
 TEXT = colors.HexColor("#263a4b")
@@ -17,8 +29,10 @@ SLATE = colors.HexColor("#4c6476")
 BG = colors.HexColor("#eaf4f4")
 
 
-def export_pdf(record: ReportRecord) -> BytesIO:
+def export_pdf(record: ReportRecord, redact_pii: bool = False) -> BytesIO:
     report = record.report
+    if redact_pii and report.parsed_text:
+        report.parsed_text = redact_pii_text(report.parsed_text)
     buffer = BytesIO()
     document = SimpleDocTemplate(
         buffer,
@@ -122,6 +136,24 @@ def export_pdf(record: ReportRecord) -> BytesIO:
         "No basic ATS issues were flagged. This is not a commercial ATS result."
     ]:
         flow.append(text(issue))
+    if report.evidence:
+        flow.append(text("Why this score — evidence breakdown", heading))
+        by_dim: dict[str, list] = {}
+        for item in report.evidence:
+            by_dim.setdefault(item.dimension, []).append(item)
+        for dim in ["content", "structure", "skills", "impact", "ats"]:
+            items = by_dim.get(dim, [])
+            if not items:
+                continue
+            total = sum(item.points_delta for item in items)
+            flow.append(text(f"{dim.title()}: {total}/100", section))
+            for item in items:
+                flow.append(
+                    text(
+                        f"  {item.rule_id}: {item.message} ({item.points_delta:+d} pts)",
+                        body,
+                    )
+                )
     if report.jd_match is not None:
         flow += [
             text("Job description keyword match", heading),

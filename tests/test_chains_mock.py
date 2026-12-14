@@ -8,7 +8,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_groq import ChatGroq
 from pytest import LogCaptureFixture
 
-from app.services.chains import Reviewer
+from app.services.chains import Reviewer, redact_contacts
 from app.services.parser import ParsedDocument
 
 TEXT = """Sample Candidate
@@ -108,6 +108,12 @@ def test_structured_pipeline_grounding_and_privacy(caplog: LogCaptureFixture) ->
     assert "person@example.invalid" not in caplog.text and "900 Python tools" not in caplog.text
 
 
+def test_redaction_preserves_dates_and_masks_phones() -> None:
+    assert redact_contacts("2023 - 2024") == "2023 - 2024"
+    assert redact_contacts("Jan 2023 – Present") == "Jan 2023 – Present"
+    assert redact_contacts("Call +1 202 555 0101") == "Call [phone omitted]"
+
+
 def test_schema_and_truncated_json_retry_then_recover() -> None:
     sleeps: list[float] = []
     model = fake(
@@ -195,15 +201,22 @@ def test_short_provider_rate_limit_honors_retry_after_then_recovers() -> None:
     assert [stage for stage, _ in model.requests].count("ATSReview") == 2
 
 
-def test_long_rate_limit_does_not_retry_or_send_later_stages() -> None:
+def test_long_rate_limit_skips_stage_but_continues_later_stages() -> None:
     model = fake(StructureReview=[_http_rate_limit(60)])
     waits: list[float] = []
     report = Reviewer(model, sleep=waits.append, budget=32).analyze(
         ParsedDocument(TEXT, "pdf", 1, False), "Python required"
     )
-    assert waits == [] and report.skills and report.structure is None and report.jd_match is None
-    assert "Groq rate-limited" in report.warnings[0]
-    assert [stage for stage, _ in model.requests] == ["SkillsReview", "StructureReview"]
+    assert waits == [] and report.skills and report.structure is None
+    assert report.experience and report.ats and report.jd_match
+    assert "rate-limited" in report.warnings[0].lower()
+    assert [stage for stage, _ in model.requests] == [
+        "SkillsReview",
+        "StructureReview",
+        "ExperienceReview",
+        "ATSReview",
+        "JDReview",
+    ]
 
 
 def test_provider_timeout_exhausts_retries_and_preserves_other_stages() -> None:

@@ -35,6 +35,8 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
+          node --check app/static/studio.js
+          node --check app/static/docs.js
           tests/browser/node_modules/.bin/prettier --check app/static/{studio.css,studio.js,docs.css,docs.js} tests/browser/{package.json,walkthrough.mjs}
           python -m pytest -q
           python -m eval.run_eval --mode rules --runs 3

@@ -15,12 +15,14 @@ def test_sample_parse(path: Path) -> None:
     with path.open("rb") as stream:
         parsed = parse_upload(FileStorage(stream, path.name), 5 * 1024**2)
     assert parsed.kind == path.suffix.lstrip(".")
-    assert "SAMPLE Candidate" in parsed.text
     assert parsed.pages == (1 if path.suffix == ".pdf" else None)
+    # Original 10 fixtures contain "SAMPLE Candidate"; newer ones may not.
+    if int(path.stem.split("_")[-1]) <= 10:
+        assert "SAMPLE Candidate" in parsed.text
 
 
 def test_no_missing_fixtures() -> None:
-    assert len(SAMPLES) == 10
+    assert len(SAMPLES) == 18
 
 
 def test_docx_cannot_be_arbitrary_zip() -> None:
@@ -37,6 +39,47 @@ def test_unreadable_pdf() -> None:
         parse_upload(
             FileStorage(BytesIO(b"%PDF-1.7\ncorrupt"), "a.pdf", content_type=PDF), 5 * 1024**2
         )
+
+
+def test_magic_failure_returns_a_clean_upload_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import parser
+
+    def fail(_header: bytes, mime: bool = True) -> str:
+        raise RuntimeError("Synthetic libmagic failure")
+
+    monkeypatch.setattr(parser.magic, "from_buffer", fail)
+    with pytest.raises(UploadError) as exc:
+        parse_upload(FileStorage(BytesIO(b"%PDF-1.7\n"), "a.pdf", content_type=PDF), 5 * 1024**2)
+    assert exc.value.code == "file_type"
+
+
+def test_password_protected_pdf_is_rejected_cleanly() -> None:
+    from reportlab.lib import pdfencrypt
+    from reportlab.pdfgen.canvas import Canvas
+
+    stream = BytesIO()
+    canvas = Canvas(stream, encrypt=pdfencrypt.StandardEncryption("secret"))
+    canvas.drawString(50, 750, "SAMPLE Encrypted")
+    canvas.save()
+    stream.seek(0)
+    with pytest.raises(UploadError) as exc:
+        parse_upload(FileStorage(stream, "SAMPLE_encrypted.pdf"), 5 * 1024**2)
+    assert exc.value.code == "unreadable_file"
+
+
+def test_pdf_page_limit() -> None:
+    from reportlab.pdfgen.canvas import Canvas
+
+    stream = BytesIO()
+    canvas = Canvas(stream)
+    for page in range(13):
+        canvas.drawString(50, 750, f"SAMPLE page {page}")
+        canvas.showPage()
+    canvas.save()
+    stream.seek(0)
+    with pytest.raises(UploadError) as exc:
+        parse_upload(FileStorage(stream, "SAMPLE_long.pdf"), 5 * 1024**2)
+    assert exc.value.code == "page_limit"
 
 
 def test_image_only_pdf_ocr_opt_in() -> None:

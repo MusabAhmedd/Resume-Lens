@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ResumeLens: evaluation</title><link rel="icon" href="{{ url_for('static', filename='mark.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='studio.css') }}">
+</head>
+<body>
+<nav class="back-bar" aria-label="Main navigation"><a href="{{ url_for('ui.index') }}">Back to ResumeLens</a><a href="{{ url_for('ui.docs') }}">API documentation</a></nav>
+<main class="page-narrow">
+  <h1>Evaluation dashboard</h1>
+  <p class="muted">Runs the deterministic rule-based evaluator against all synthetic fixtures and reports accuracy.</p>
+  <section class="panel">
+    <h2>Results</h2>
+    {% if eval_summary %}<p><strong>{{ eval_summary }}</strong></p>{% endif %}
+    <pre>{{ eval_output }}</pre>
+  </section>
+  <section class="panel">
+    <h2>Fixtures</h2>
+    <table>
+      <thead><tr><th>Fixture</th><th>Label</th><th>Range</th></tr></thead>
+      <tbody>
+        {% for name, info in expected.items() %}
+        <tr><td>{{ name }}</td><td>{{ info.label }}</td><td>{{ info.min }} to {{ info.max }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <p class="muted">
+    Run locally: <code>python -m eval.run_eval --mode rules --runs 3</code><br>
+    Live AI: <code>GROQ_API_KEY=key python -m eval.run_eval --mode live --runs 3</code>
+  </p>
+</main>
+</body></html>

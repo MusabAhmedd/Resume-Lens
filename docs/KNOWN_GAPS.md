@@ -2,7 +2,7 @@
 
 | Item | State |
 |---|---|
-| Live Groq evaluation and live score variance | **NOT RUN.** The adapter exists and the LCEL chain was tested with mocked provider messages. No key was supplied. See `docs/eval/revision-live.txt`. |
+| Live Groq evaluation and live score variance | **RUN 2026-11-21** with a supplied key: 30/30 in-range, 75/75 strong-over-weak pairs, 0 variance flags, 3 partial fallbacks; per-stage latency 0.2-2.8s. See `docs/eval/M5-live-local.txt`. |
 | Hosted GitHub Actions and public Render deployment | **NOT RUN.** No remote repository was published or public service deployed. A locally tested container and workflow/Blueprint manifests are supplied. |
 | Optional saved history/version comparison | **NOT_IMPLEMENTED by design.** Reports are temporary, current reports can be deleted, and history was optional in the brief. |
 | OCR, layouts and PDF text | English-only opt-in OCR for image-only pages in either mixed or scanned PDFs. Pages with only a small amount of searchable text are not OCR’d. The column heuristic handles well-separated two-column layouts, not arbitrary layouts or tables; DOCX pagination is not inferred. PDF export's standard font has limited non-Latin glyph coverage. |

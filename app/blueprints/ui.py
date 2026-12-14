@@ -36,6 +36,31 @@ def docs() -> str:
     return render_template("docs.html")
 
 
+@ui.get("/eval")
+def eval_page() -> str:
+    import json
+    import subprocess
+    from pathlib import Path
+
+    result = subprocess.run(
+        ["python", "-m", "eval.run_eval", "--mode", "rules", "--runs", "1"],
+        capture_output=True,
+        text=True,
+        cwd=str(Path(__file__).resolve().parents[2]),
+    )
+    output = result.stdout
+    # Parse the summary line
+    summary = ""
+    for line in output.splitlines():
+        if "Range checks:" in line:
+            summary = line.strip()
+            break
+    expected = json.loads(
+        (Path(__file__).resolve().parents[2] / "eval" / "expected.json").read_text(encoding="utf-8")
+    )
+    return render_template("eval.html", eval_output=output, eval_summary=summary, expected=expected)
+
+
 @ui.get("/openapi.json")
 def openapi() -> dict[str, Any]:
     report = Report.model_json_schema(ref_template="#/components/schemas/{model}")

@@ -1,0 +1,93 @@
+﻿ResumeLens verification session â€” 2026-11-20
+============================================
+
+Environment
+-----------
+Host: Windows, PowerShell; Docker Desktop 29.1.3.
+Native Python: 3.12.4 (py -3.12) in .venv.
+Target/Linux test runtime: Python 3.11.18 Docker image; Tesseract 5.3.0.
+Node: 20.x; Playwright 1.65.1; Chromium headless shell downloaded.
+Application mode: rules-only (no GROQ_API_KEY supplied).
+
+Python and static checks
+------------------------
+$ ruff check .
+All checks passed!
+
+$ ruff format --check .
+33 files already formatted
+
+$ node --check app/static/studio.js
+$ node --check app/static/docs.js
+(no syntax errors)
+
+$ python -m pytest -q
+65 passed, 1 skipped in 29.72s
+Skipped: test_image_only_pdf_ocr_opt_in (Windows host has no Tesseract; 66 tests collected).
+
+Linux/Python 3.11 dev-lockfile test run
+---------------------------------------
+$ docker run --rm --user root -v "D:\intership\project 2:/src" -w /src \
+    python:3.11.18-slim-bookworm sh -c "apt-get install -y libmagic1 tesseract-ocr \
+    tesseract-ocr-eng && python -m pip install --require-hashes -r requirements-dev.txt \
+    && python -m ruff check . && python -m ruff format --check . && python -m pytest -q"
+tesseract 5.3.0
+All checks passed!
+36 files already formatted
+66 passed in 13.71s
+The OCR test ran rather than skipping; Tesseract and libmagic are present in the image.
+
+Deterministic evaluation
+------------------------
+$ python -m eval.run_eval --mode rules --runs 3
+RULES ONLY: no provider was used. Results do not measure live AI quality or variance.
+SAMPLE_resume_01.pdf strong scores=[98, 98, 98] range_pass=3/3 SD=0.00
+SAMPLE_resume_02.docx strong scores=[98, 98, 98] range_pass=3/3 SD=0.00
+SAMPLE_resume_03.pdf strong scores=[98, 98, 98] range_pass=3/3 SD=0.00
+SAMPLE_resume_04.docx strong scores=[89, 89, 89] range_pass=3/3 SD=0.00
+SAMPLE_resume_05.pdf strong scores=[89, 89, 89] range_pass=3/3 SD=0.00
+SAMPLE_resume_06.docx weak scores=[22, 22, 22] range_pass=3/3 SD=0.00
+SAMPLE_resume_07.pdf weak scores=[40, 40, 40] range_pass=3/3 SD=0.00
+SAMPLE_resume_08.docx weak scores=[13, 13, 13] range_pass=3/3 SD=0.00
+SAMPLE_resume_09.pdf weak scores=[40, 40, 40] range_pass=3/3 SD=0.00
+SAMPLE_resume_10.docx weak scores=[35, 35, 35] range_pass=3/3 SD=0.00
+Range checks: 30/30; strong > weak pairs: 75/75; partial live reports: 0
+Variance flags: 0
+
+Browser walkthrough
+-------------------
+Local Flask server on port 8000:
+$ RESUMELENS_URL=http://127.0.0.1:8000 npm --prefix tests/browser test
+Desktop demo, radar, rewrite comparison, PDF download, and server-side deletion: PASS
+Drag-and-drop PDF, real API upload, and keyword comparison: PASS
+Local Swagger UI renders the OpenAPI routes: PASS
+390 px touch viewport, no horizontal overflow, and no page errors: PASS
+
+Compose container on HOST_PORT=8081 (port 8000 was occupied by an unrelated local service):
+$ RESUMELENS_URL=http://127.0.0.1:8081 npm --prefix tests/browser test
+All four walkthrough groups: PASS
+
+Docker and dependency checks
+----------------------------
+$ docker compose up --build -d --wait --wait-timeout 120
+project2-web-1  Up (healthy)  127.0.0.1:8081->8000/tcp
+$ curl http://127.0.0.1:8081/health
+{"status":"ok"}
+$ docker compose exec -T web id
+uid=10001(resumelens) gid=10001(resumelens)
+$ docker compose exec -T web tesseract --version
+tesseract 5.3.0 / leptonica-1.82.0
+$ npm ci --prefix tests/browser
+found 0 vulnerabilities
+$ python -m pip_audit -r requirements.txt
+No known vulnerabilities found
+$ python -m pip_audit -r requirements-dev.txt
+No known vulnerabilities found
+
+Blocked / not run
+-----------------
+- Live Groq quality, latency and variance: GROQ_API_KEY was not supplied. The mocked
+  provider pipeline and rules-only fallback were tested; no live claim is made.
+- Hosted GitHub Actions: workflow configuration was inspected locally, not run on GitHub.
+- Public Render deployment: manifest inspected; no account/URL supplied or verified.
+
