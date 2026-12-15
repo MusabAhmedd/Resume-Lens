@@ -9,7 +9,7 @@ from pathlib import Path
 from werkzeug.datastructures import FileStorage
 
 from app.config import Config
-from app.services.chains import Reviewer, create_model
+from app.services.chains import Reviewer, create_gemini_model, create_model
 from app.services.parser import parse_upload
 from app.services.report import assemble_report
 
@@ -30,13 +30,25 @@ def main() -> int:
     config = Config.provider()
     reviewer = None
     if args.mode == "live":
-        if not config["GROQ_API_KEY"]:
-            print("LIVE NOT RUN: GROQ_API_KEY is not configured. No provider calls were made.")
+        if not config["GROQ_API_KEY"] and not config["GEMINI_API_KEY"]:
+            print(
+                "LIVE NOT RUN: GROQ_API_KEY and GEMINI_API_KEY are not configured. "
+                "No provider calls were made."
+            )
             return 2
         logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
         logging.getLogger("app.services.chains").setLevel(logging.INFO)
         reviewer = Reviewer(
-            create_model(str(config["GROQ_API_KEY"]), str(config["OPENAI_CHAT_MODEL"])),
+            (
+                create_model(str(config["GROQ_API_KEY"]), str(config["OPENAI_CHAT_MODEL"]))
+                if config["GROQ_API_KEY"]
+                else None
+            ),
+            gemini_model=(
+                create_gemini_model(str(config["GEMINI_API_KEY"]), str(config["GEMINI_CHAT_MODEL"]))
+                if config["GEMINI_API_KEY"]
+                else None
+            ),
             request_spacing=args.request_spacing,
         )
     else:

@@ -45,6 +45,28 @@ class MockGroq(ChatGroq):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
+class MockGemini(MockGroq):
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        descriptor = kwargs["response_format"]
+        assert descriptor["type"] == "json_schema"
+        stage = descriptor["json_schema"]["name"]
+        self.requests.append((stage, messages))
+        content = self.queued[stage].pop(0)
+        if isinstance(content, Exception):
+            raise content
+        message = AIMessage(
+            content=[{"type": "text", "text": content, "extras": {}}],
+            usage_metadata={"input_tokens": 20, "output_tokens": 10, "total_tokens": 30},
+        )
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+
 def fake(**overrides: list[Any]) -> MockGroq:
     suggestion = dict(
         priority="high",
@@ -82,6 +104,16 @@ def fake(**overrides: list[Any]) -> MockGroq:
         api_key="mock-not-a-real-key",
         queued={name: [json.dumps(data)] for name, data in stages.items()} | overrides,
         requests=[],
+    )
+
+
+def fake_gemini(**overrides: list[Any]) -> MockGemini:
+    model = fake(**overrides)
+    return MockGemini(
+        model="gemini-3.1-flash-lite",
+        api_key="mock-not-a-real-key",
+        queued=model.queued,
+        requests=model.requests,
     )
 
 
@@ -126,18 +158,66 @@ def test_schema_and_truncated_json_retry_then_recover() -> None:
     review = Reviewer(model, sleep=sleeps.append).analyze(ParsedDocument(TEXT, "pdf", 1, False))
     assert review.ats and review.ats.clarity == 81
     assert not review.warnings
-    assert sleeps == [0.5, 1.0]
+    assert sleeps == [2.0, 4.0]
     assert [stage for stage, _ in model.requests].count("ATSReview") == 3
 
 
 def test_schema_failure_returns_partial_review() -> None:
-    model = fake(SkillsReview=['{"relevance":"wrong"}'] * 3)
+    model = fake(SkillsReview=['{"relevance":"wrong"}'] * 5)
     review = Reviewer(model, sleep=lambda _seconds: None).analyze(
         ParsedDocument(TEXT, "pdf", 1, False)
     )
     assert review.skills is None and review.experience is not None
     assert "skills" not in review.judgments()
     assert review.warnings == ["The skills model review is unavailable. Other checks still apply."]
+
+
+def test_provider_distribution_and_cross_provider_fallback() -> None:
+    groq = fake(SkillsReview=['{"relevance":"wrong"}'] * 5)
+    gemini = fake()
+    review = Reviewer(groq, gemini_model=gemini, sleep=lambda _seconds: None).analyze(
+        ParsedDocument(TEXT, "pdf", 1, False)
+    )
+    assert review.skills and review.skills.technical == ["Python"]
+    assert not review.warnings
+    assert [stage for stage, _ in groq.requests] == [
+        "SkillsReview",
+        "SkillsReview",
+        "SkillsReview",
+        "SkillsReview",
+        "SkillsReview",
+        "StructureReview",
+    ]
+    assert [stage for stage, _ in gemini.requests] == [
+        "SkillsReview",
+        "ExperienceReview",
+        "ATSReview",
+    ]
+
+
+def test_gemini_content_blocks_are_validated() -> None:
+    groq = fake()
+    gemini = fake_gemini()
+    review = Reviewer(groq, gemini_model=gemini, sleep=lambda _seconds: None).analyze(
+        ParsedDocument(TEXT, "pdf", 1, False)
+    )
+    assert review.experience and review.ats
+    assert not review.warnings
+    assert [stage for stage, _ in gemini.requests] == ["ExperienceReview", "ATSReview"]
+
+
+def test_gemini_rate_limit_falls_back_to_groq() -> None:
+    from langchain_google_genai.chat_models import GoogleRateLimitError
+
+    groq = fake()
+    gemini = fake(ExperienceReview=[GoogleRateLimitError("Synthetic 429")] * 5)
+    review = Reviewer(groq, gemini_model=gemini, sleep=lambda _seconds: None).analyze(
+        ParsedDocument(TEXT, "pdf", 1, False)
+    )
+    assert review.experience and review.ats
+    assert not review.warnings
+    assert [stage for stage, _ in gemini.requests].count("ExperienceReview") == 5
+    assert [stage for stage, _ in groq.requests].count("ExperienceReview") == 1
 
 
 def test_upload_to_mocked_report() -> None:
@@ -167,7 +247,7 @@ def test_upload_partial_report_falls_back_on_invalid_model_stage() -> None:
 
     from app import create_app
 
-    reviewer = Reviewer(fake(SkillsReview=['{"relevance":999}'] * 3), sleep=lambda _: None)
+    reviewer = Reviewer(fake(SkillsReview=['{"relevance":999}'] * 5), sleep=lambda _: None)
     client = create_app({"TESTING": True, "REVIEWER": reviewer}).test_client()
     sample = Path(__file__).resolve().parents[1] / "eval/samples/SAMPLE_resume_01.pdf"
     with sample.open("rb") as stream:
@@ -224,9 +304,9 @@ def test_provider_timeout_exhausts_retries_and_preserves_other_stages() -> None:
     from httpx import Request
 
     request = Request("POST", "https://provider.example.invalid/chat/completions")
-    model = fake(ExperienceReview=[APITimeoutError(request)] * 3)
+    model = fake(ExperienceReview=[APITimeoutError(request)] * 5)
     waits: list[float] = []
     report = Reviewer(model, sleep=waits.append).analyze(ParsedDocument(TEXT, "pdf", 1, False))
-    assert waits == [0.5, 1.0] and report.experience is None and report.ats
+    assert waits == [2.0, 4.0, 8.0, 16.0] and report.experience is None and report.ats
     assert any("experience model review is unavailable" in warning for warning in report.warnings)
-    assert [stage for stage, _ in model.requests].count("ExperienceReview") == 3
+    assert [stage for stage, _ in model.requests].count("ExperienceReview") == 5

@@ -2,7 +2,7 @@
 
 ## Project
 
-ResumeLens is a Flask 3.1 / Jinja2 / vanilla-JS resume evaluator. It must keep working without an LLM: `GROQ_API_KEY` unset means deterministic rules-only reports. The only Python entrypoint is the `app:create_app()` factory; reports live in process memory, so the app assumes one worker/instance.
+ResumeLens is a Flask 3.1 / Jinja2 / vanilla-JS resume evaluator. It must keep working without an LLM: both `GROQ_API_KEY` and `GEMINI_API_KEY` unset means deterministic rules-only reports. The only Python entrypoint is the `app:create_app()` factory; reports live in process memory, so the app assumes one worker/instance.
 
 ## Commands
 
@@ -36,9 +36,9 @@ python -m pytest tests/test_api.py::test_sample_data_lookup_deletion_and_headers
 
 - `app/blueprints/ui.py` serves the studio, Swagger UI, and the manually maintained `/openapi.json`. `app/blueprints/api.py` owns uploads, demos, capability IDs, rate limits, and PDF export.
 - Core pipeline: `parse_upload` -> `detect_sections` + `score_rules` -> optional `Reviewer.analyze` -> `assemble_report` in `app/services/report.py`. The public Pydantic model is `Report` in `app/schemas.py`.
-- AI stages are sequential LangChain chains. `STAGES` in `app/services/chains.py` maps stage name -> schema; each stage also needs `app/prompts/<stage>.md`. Shared prompts are `guardrails.md` and `input.md`; the combined request budget is 32 seconds. Failures downgrade to local rules and produce `X-Report-Mode: partial`, not a failed request.
+- AI stages are sequential LangChain chains. `STAGES` in `app/services/chains.py` maps stage name -> schema; each stage also needs `app/prompts/<stage>.md`. Shared prompts are `guardrails.md` and `input.md`; the combined request budget is 32 seconds. Groq handles skills, structure, and JD match; Gemini handles experience and ATS. A failed stage falls back to the other provider, then local rules, and produces `X-Report-Mode: partial`, not a failed request.
 - `OPENAI_CHAT_MODEL` is a Groq model ID retained from the original brief; it is not an OpenAI model. Default: `openai/gpt-oss-20b`.
-- With a Groq key configured, `POST /api/evaluate` requires `ai_consent=0|1`; only `1` may call Groq. Never invoke the provider without it. The guided SAMPLE/demo is always local and rules-only.
+- With either provider key configured, `POST /api/evaluate` requires `ai_consent=0|1`; only `1` may call a provider. Never invoke a provider without it. The guided SAMPLE/demo is always local and rules-only.
 - Model-proposed headings/rewrites are evidence-filtered: headings must exist in the resume, rewrites must match a source line and use only `[add metric]`, `[add scope]`, or `[add outcome]`. Preserve this guardrail when editing `chains.py` or prompts.
 - Do not change the public `Report` JSON shape casually. Mode, warnings, and structure notes intentionally travel in `X-Report-Mode`, `X-Report-Warnings`, and `X-Report-Structure` headers. If the shape changes, update `schemas.py`, `openapi.json` in `ui.py`, `studio.js`, PDF export, and tests together.
 - Reports are capability IDs matching `[a-f0-9]{32}`, bounded by `REPORT_TTL` (900s) and `REPORT_LIMIT` (128). Do not add durable resume storage or multi-worker behavior without replacing the in-memory store/rate limiter.

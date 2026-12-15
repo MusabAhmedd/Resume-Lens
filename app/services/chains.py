@@ -6,9 +6,17 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from google.genai.errors import APIError
 from groq import APIConnectionError, APIStatusError
+from httpx import RequestError
 from langchain_core.messages import SystemMessage
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import Runnable
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai.chat_models import (
+    GoogleGenerativeAIError,
+    GoogleRateLimitError,
+)
 from langchain_groq import ChatGroq
 from langsmith import tracing_context
 from pydantic import ValidationError
@@ -29,11 +37,18 @@ STAGES: dict[str, type[Schema]] = {
 PLACEHOLDERS = {"[add metric]", "[add scope]", "[add outcome]"}
 FILLER = re.compile(r"^(?:Was responsible for |Responsible for |I was |I |Was )", re.I)
 MAX_REVIEW_CHARS = 12_000
-MAX_RATE_LIMIT_WAIT = 15.0
+MAX_RATE_LIMIT_WAIT = 60.0
+PRIMARY_PROVIDER = {
+    "skills": "groq",
+    "structure": "groq",
+    "experience": "gemini",
+    "ats": "gemini",
+    "jd_match": "groq",
+}
 
 
 class ProviderCooldown(Exception):
-    """Remaining provider stages should be skipped for this request."""
+    """The current provider should be skipped for this stage."""
 
 
 @dataclass
@@ -63,11 +78,37 @@ def create_model(api_key: str, model: str) -> ChatGroq:
     )
 
 
+def create_gemini_model(api_key: str, model: str) -> ChatGoogleGenerativeAI:
+    return ChatGoogleGenerativeAI(
+        model=model,
+        api_key=api_key,
+        request_timeout=10,
+        retries=0,
+        max_tokens=1800,
+    )
+
+
 def redact_contacts(text: str) -> str:
     return PHONE.sub(
         lambda m: "[phone omitted]" if sum(c.isdigit() for c in m.group()) >= 8 else m.group(),
         EMAIL.sub("[email omitted]", text),
     )
+
+
+def _raw_text(raw: object) -> str | None:
+    content = getattr(raw, "content", None)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [
+            block.get("text")
+            for block in content
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
+        ]
+        return "".join(parts) if parts else None
+    return None
 
 
 def _evidence_terms(terms: list[str], text: str) -> list[str]:
@@ -124,8 +165,9 @@ def _safe_rewrites(
 class Reviewer:
     def __init__(
         self,
-        model: ChatGroq,
+        model: ChatGroq | None,
         *,
+        gemini_model: ChatGoogleGenerativeAI | None = None,
         sleep: Callable[[float], None] = time.sleep,
         request_spacing: float = 0,
         budget: float | None = None,
@@ -135,19 +177,30 @@ class Reviewer:
         self.budget = budget
         shared = (PROMPTS / "guardrails.md").read_text(encoding="utf-8")
         input_template = (PROMPTS / "input.md").read_text(encoding="utf-8")
-        self.chains = {}
+        self.chains: dict[str, dict[str, Runnable]] = {}
+        models = {"groq": model, "gemini": gemini_model}
         for stage, schema in STAGES.items():
             instructions = (PROMPTS / f"{stage}.md").read_text(encoding="utf-8")
             prompt = ChatPromptTemplate.from_messages(
                 [SystemMessage(content=f"{shared}\n{instructions}"), ("human", input_template)]
             )
-            self.chains[stage] = prompt | model.with_structured_output(
-                schema, method="json_schema", include_raw=True, strict=False
-            )
+            self.chains[stage] = {}
+            for provider, provider_model in models.items():
+                if provider_model is not None:
+                    self.chains[stage][provider] = prompt | provider_model.with_structured_output(
+                        schema, method="json_schema", include_raw=True, strict=False
+                    )
 
-    def _run(self, stage: str, payload: str, deadline: float | None) -> Schema | None:
+    def _providers(self, stage: str) -> list[str]:
+        primary = PRIMARY_PROVIDER[stage]
+        fallback = "gemini" if primary == "groq" else "groq"
+        return [provider for provider in (primary, fallback) if provider in self.chains[stage]]
+
+    def _run_provider(
+        self, stage: str, provider: str, payload: str, deadline: float | None
+    ) -> Schema | None:
         schema = STAGES[stage]
-        for attempt in range(3):
+        for attempt in range(5):
             if deadline is not None and time.monotonic() >= deadline:
                 break
             if self.request_spacing:
@@ -157,18 +210,24 @@ class Reviewer:
             parsed = None
             retry = True
             rate_limited = False
-            delay = 0.5 * 2**attempt
+            delay = 2.0 * 2**attempt
             try:
                 with tracing_context(enabled=False):
-                    result = self.chains[stage].invoke({"payload": payload})
+                    result = self.chains[stage][provider].invoke({"payload": payload})
                 raw = result.get("raw")
                 metadata = getattr(raw, "usage_metadata", None) or {}
                 tokens = metadata.get("total_tokens")
                 if result.get("parsing_error") is None and isinstance(result.get("parsed"), schema):
                     # LC parsers can recover a truncated JSON object. Do not accept it here.
-                    if isinstance(raw.content, str):
-                        parsed = schema.model_validate(json.loads(raw.content))
-            except (APIConnectionError, json.JSONDecodeError, ValidationError):
+                    raw_json = _raw_text(raw)
+                    if raw_json is not None:
+                        parsed = schema.model_validate(json.loads(raw_json))
+            except (
+                APIConnectionError,
+                RequestError,
+                json.JSONDecodeError,
+                ValidationError,
+            ):
                 pass
             except APIStatusError as exc:
                 rate_limited = exc.status_code == 429
@@ -178,8 +237,24 @@ class Reviewer:
                         delay = max(delay, float(exc.response.headers.get("Retry-After", "0")))
                     except ValueError:
                         pass
+            except APIError as exc:
+                rate_limited = exc.code == 429
+                retry = exc.code in {408, 429} or exc.code >= 500
+                if rate_limited and exc.response is not None:
+                    try:
+                        delay = max(
+                            delay,
+                            float(exc.response.headers.get("Retry-After", "0")),
+                        )
+                    except ValueError:
+                        pass
+            except GoogleRateLimitError:
+                rate_limited = True
+            except GoogleGenerativeAIError:
+                retry = False
             LOGGER.info(
-                "stage=%s attempt=%d elapsed_ms=%d tokens=%s ok=%s",
+                "provider=%s stage=%s attempt=%d elapsed_ms=%d tokens=%s ok=%s",
+                provider,
                 stage,
                 attempt + 1,
                 (time.monotonic() - started) * 1000,
@@ -191,16 +266,29 @@ class Reviewer:
             if not retry:
                 break
             if rate_limited and (
-                attempt == 2
-                or delay > MAX_RATE_LIMIT_WAIT
+                attempt == 4
+                or delay >= MAX_RATE_LIMIT_WAIT
                 or (deadline is not None and time.monotonic() + delay >= deadline)
             ):
                 raise ProviderCooldown
-            if attempt < 2:
+            # Sleep between ALL retries, not just the first two
+            if attempt < 4:
                 if deadline is not None and time.monotonic() + delay >= deadline:
                     break
                 self.sleep(delay)
         return None
+
+    def _run(self, stage: str, payload: str, deadline: float | None) -> tuple[Schema | None, bool]:
+        rate_limited = False
+        for provider in self._providers(stage):
+            try:
+                output = self._run_provider(stage, provider, payload, deadline)
+            except ProviderCooldown:
+                rate_limited = True
+                continue
+            if output is not None:
+                return output, False
+        return None, rate_limited
 
     def analyze(self, document: ParsedDocument, job_description: str = "") -> Review:
         sections = detect_sections(document.text)
@@ -230,17 +318,16 @@ class Reviewer:
             payload = (
                 json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
             )
-            try:
-                output = self._run(stage, payload, deadline)
-            except ProviderCooldown:
-                review.warnings.append(
-                    f"The {stage.replace('_', ' ')} model review is rate-limited. Other stages continue."
-                )
-                continue
+            output, rate_limited = self._run(stage, payload, deadline)
             if output is None:
-                review.warnings.append(
-                    f"The {stage.replace('_', ' ')} model review is unavailable. Other checks still apply."
-                )
+                if rate_limited:
+                    review.warnings.append(
+                        f"The {stage.replace('_', ' ')} model review is rate-limited. Other stages continue."
+                    )
+                else:
+                    review.warnings.append(
+                        f"The {stage.replace('_', ' ')} model review is unavailable. Other checks still apply."
+                    )
             elif isinstance(output, SkillsReview):
                 seen: set[str] = set()
                 for field_name in ("technical", "tools", "soft"):

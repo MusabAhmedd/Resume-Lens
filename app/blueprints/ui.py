@@ -122,7 +122,7 @@ def openapi() -> dict[str, Any]:
             "ai_consent": {
                 "type": "string",
                 "enum": ["0", "1"],
-                "description": "Required on an AI-enabled server. 1 allows Groq; 0 explicitly requests rules-only analysis.",
+                "description": "Required on an AI-enabled server. 1 allows configured providers; 0 explicitly requests rules-only analysis.",
             },
             "ocr": {
                 "type": "string",
@@ -136,7 +136,7 @@ def openapi() -> dict[str, Any]:
         "info": {
             "title": "ResumeLens API",
             "version": "1.0.0",
-            "description": "Temporary, capability-ID reports. Evaluation sends redacted text to Groq only when configured and ai_consent=1. Demo mode never calls an external provider.",
+            "description": "Temporary, capability-ID reports. Evaluation sends redacted text to configured providers only when ai_consent=1. Demo mode never calls an external provider.",
         },
         "servers": [{"url": "/"}],
         "components": {"schemas": models},

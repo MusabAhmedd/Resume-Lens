@@ -6,6 +6,8 @@ services:
     environment:
       GROQ_API_KEY: "${GROQ_API_KEY:-}"
       OPENAI_CHAT_MODEL: "${OPENAI_CHAT_MODEL:-openai/gpt-oss-20b}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_CHAT_MODEL: "${GEMINI_CHAT_MODEL:-gemini-3.1-flash-lite}"
       TRUST_PROXY: "0"
     read_only: true
     tmpfs:

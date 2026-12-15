@@ -45,7 +45,7 @@
           <div class="jd-input"><label for="job-description">Paste the job description</label><textarea id="job-description" name="job_description" maxlength="8000" rows="5" placeholder="Paste the role’s requirements and responsibilities…"></textarea><span id="jd-count" aria-hidden="true">0 / 8,000</span></div>
         </details>
         {% if ocr %}<label class="check-row" id="ocr-option" hidden><input id="ocr" type="checkbox" name="ocr" value="1"> <span>Try local OCR for scanned PDFs (English)</span></label>{% endif %}
-        {% if live %}<label class="check-row"><input id="consent" type="checkbox"> <span>Use Groq AI: send redacted resume text and any job description. Leave unchecked for a rules-only review.</span></label>{% endif %}
+        {% if live %}<label class="check-row"><input id="consent" type="checkbox"> <span>Use AI: send redacted resume text and any job description to the configured provider(s). Leave unchecked for a rules-only review.</span></label>{% endif %}
         <button class="button primary" id="submit" type="submit">{{ icon('spark') }} <span>Analyze resume</span> {{ icon('arrow') }}</button>
         <p class="status" id="form-status" role="status" aria-live="polite"></p>
       </form>

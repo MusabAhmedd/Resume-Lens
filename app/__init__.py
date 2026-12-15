@@ -8,7 +8,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from app.blueprints.api import api
 from app.blueprints.ui import ui
 from app.config import Config
-from app.services.chains import Reviewer, create_model
+from app.services.chains import Reviewer, create_gemini_model, create_model
 from app.services.report import RateLimit, ReportStore
 
 
@@ -20,10 +20,20 @@ def create_app(overrides: dict[str, Any] | None = None) -> Flask:
         app.config.update(overrides)
     if app.config["TRUST_PROXY"]:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=0)
-    key = app.config["GROQ_API_KEY"]
-    app.extensions["reviewer"] = app.config.get("REVIEWER") or (
-        Reviewer(create_model(key, app.config["OPENAI_CHAT_MODEL"]), budget=32) if key else None
-    )
+    groq_key = app.config["GROQ_API_KEY"]
+    gemini_key = app.config["GEMINI_API_KEY"]
+    reviewer = app.config.get("REVIEWER")
+    if reviewer is None and (groq_key or gemini_key):
+        reviewer = Reviewer(
+            create_model(groq_key, app.config["OPENAI_CHAT_MODEL"]) if groq_key else None,
+            gemini_model=(
+                create_gemini_model(gemini_key, app.config["GEMINI_CHAT_MODEL"])
+                if gemini_key
+                else None
+            ),
+            budget=32,
+        )
+    app.extensions["reviewer"] = reviewer
     logging.basicConfig(
         level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )

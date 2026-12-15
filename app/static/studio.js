@@ -68,7 +68,9 @@ function showFile(selected) {
   byId("file-guidance").textContent = selected
     ? `${formatSize(selected.size)}, ${selected.name.split(".").pop().toUpperCase()}`
     : "PDF or DOCX, up to 5 MB";
-  byId("browse").textContent = selected ? "Choose a different file" : "Choose a file";
+  byId("browse").textContent = selected
+    ? "Choose a different file"
+    : "Choose a file";
 }
 function select(selected) {
   if (pending) return;
@@ -150,6 +152,21 @@ function headerArray(response, name) {
     return [];
   }
 }
+function displayWarnings(warnings) {
+  const providerWarning = /model review is (?:unavailable|rate-limited)/;
+  const providerUnavailable = warnings.some((warning) =>
+    providerWarning.test(warning),
+  );
+  const otherWarnings = warnings.filter(
+    (warning) => !providerWarning.test(warning),
+  );
+  return providerUnavailable
+    ? [
+        "AI model review was unavailable for some checks. Local rules filled the gaps.",
+        ...otherWarnings,
+      ]
+    : warnings;
+}
 function chips(values) {
   if (!values.length) return node("p", "None identified.", "empty-copy");
   const list = node("ul", undefined, "chips");
@@ -215,14 +232,18 @@ function render(report, mode, warnings, notes, evidence, quickWins) {
   };
   byId("report-subtitle").textContent = labels[mode] || "Resume evaluation";
   const warningList = byId("warnings");
-  warningList.replaceChildren(...warnings.map((item) => node("li", item)));
-  warningList.hidden = !warnings.length;
+  const visibleWarnings = displayWarnings(warnings);
+  warningList.replaceChildren(
+    ...visibleWarnings.map((item) => node("li", item)),
+  );
+  warningList.hidden = !visibleWarnings.length;
   byId("score-value").textContent = report.overall;
   byId("gauge").setAttribute(
     "aria-label",
     `Overall score: ${report.overall} out of 100`,
   );
-  const band = report.overall >= 80 ? "good" : report.overall >= 60 ? "fair" : "low";
+  const band =
+    report.overall >= 80 ? "good" : report.overall >= 60 ? "fair" : "low";
   byId("gauge").dataset.band = band;
   const ring = byId("score-ring");
   ring.style.strokeDasharray = "0 100";
@@ -312,27 +333,35 @@ function render(report, mode, warnings, notes, evidence, quickWins) {
     const lineClass = new Map();
     for (const item of ev) {
       if (item.line_start) {
-        for (let ln = item.line_start; ln <= (item.line_end || item.line_start); ln++) {
+        for (
+          let ln = item.line_start;
+          ln <= (item.line_end || item.line_start);
+          ln++
+        ) {
           const prev = lineClass.get(ln) || "none";
           let cls = "none";
           if (item.points_delta > 0) cls = "earned";
-          else if (item.severity === "warn" || item.severity === "error") cls = "lost";
+          else if (item.severity === "warn" || item.severity === "error")
+            cls = "lost";
           if (prev === "none" || (cls === "earned" && prev !== "earned")) {
             lineClass.set(ln, cls);
           }
         }
       }
     }
-    const html = lines.map((line, i) => {
-      const ln = i + 1;
-      const cls = lineClass.get(ln);
-      const escaped = escapeHtml(line);
-      if (!line.trim()) return escaped;
-      if (cls === "earned") return `<mark class="mark-earned">${escaped}</mark>`;
-      if (cls === "lost") return `<mark class="mark-lost">${escaped}</mark>`;
-      if (cls === "warn") return `<mark class="mark-warn">${escaped}</mark>`;
-      return escaped;
-    }).join("\n");
+    const html = lines
+      .map((line, i) => {
+        const ln = i + 1;
+        const cls = lineClass.get(ln);
+        const escaped = escapeHtml(line);
+        if (!line.trim()) return escaped;
+        if (cls === "earned")
+          return `<mark class="mark-earned">${escaped}</mark>`;
+        if (cls === "lost") return `<mark class="mark-lost">${escaped}</mark>`;
+        if (cls === "warn") return `<mark class="mark-warn">${escaped}</mark>`;
+        return escaped;
+      })
+      .join("\n");
     resumeTextEl.innerHTML = html;
   } else {
     resumeTextEl.textContent = "Resume text not available.";
@@ -344,7 +373,10 @@ function render(report, mode, warnings, notes, evidence, quickWins) {
     const pair = node("article", undefined, "pair");
     const problem = node("div", undefined, "pair-problem");
     const heading = node("h4");
-    heading.append(node("span", "Problem"), node("span", item.priority, `problem-tag ${item.priority}`));
+    heading.append(
+      node("span", "Problem"),
+      node("span", item.priority, `problem-tag ${item.priority}`),
+    );
     problem.append(heading, node("p", item.issue));
     if (item.original) problem.append(node("p", item.original, "orig"));
     const fix = node("div", undefined, "pair-fix");
@@ -353,7 +385,13 @@ function render(report, mode, warnings, notes, evidence, quickWins) {
     pairs.append(pair);
   }
   if (!report.suggestions.length)
-    pairs.append(node("p", "No specific problems detected. Your resume looks solid.", "empty-copy"));
+    pairs.append(
+      node(
+        "p",
+        "No specific problems detected. Your resume looks solid.",
+        "empty-copy",
+      ),
+    );
   // Render evidence / Why this score
   renderEvidence(ev);
   // Render Quick Wins
@@ -368,14 +406,28 @@ function render(report, mode, warnings, notes, evidence, quickWins) {
       const text = node("div", undefined, "qw-text");
       text.append(
         node("p", w.message),
-        node("span", `Improves ${w.dimension}, about ${w.effort_minutes} min`, "qw-meta"),
+        node(
+          "span",
+          `Improves ${w.dimension}, about ${w.effort_minutes} min`,
+          "qw-meta",
+        ),
       );
-      li.append(node("span", `+${w.score_gain}`, "qw-gain"), text, node("span", w.priority, `problem-tag ${w.priority}`));
+      li.append(
+        node("span", `+${w.score_gain}`, "qw-gain"),
+        text,
+        node("span", w.priority, `problem-tag ${w.priority}`),
+      );
       list.append(li);
     }
     qw.append(list);
   } else {
-    qw.append(node("p", "No quick wins found. Your resume is in great shape.", "empty-copy"));
+    qw.append(
+      node(
+        "p",
+        "No quick wins found. Your resume is in great shape.",
+        "empty-copy",
+      ),
+    );
   }
   // Render Bullet Lab
   const currentText = report.parsed_text || "";
@@ -405,21 +457,38 @@ function renderEvidence(evidence) {
   for (const dim of dims) {
     if (currentFilter.dim !== "all" && currentFilter.dim !== dim) continue;
     const items = evidence.filter(
-      (e) => e.dimension === dim && (currentFilter.sev === "all" || e.severity === currentFilter.sev),
+      (e) =>
+        e.dimension === dim &&
+        (currentFilter.sev === "all" || e.severity === currentFilter.sev),
     );
     if (!items.length) continue;
     hasAny = true;
     const total = items.reduce((sum, e) => sum + e.points_delta, 0);
     const dimHeader = node("div");
     dimHeader.className = "evidence-dim-total";
-    dimHeader.append(node("span", dimLabels[dim]), node("span", `${total > 0 ? "+" : ""}${total} points`));
+    dimHeader.append(
+      node("span", dimLabels[dim]),
+      node("span", `${total > 0 ? "+" : ""}${total} points`),
+    );
     list.append(dimHeader);
     for (const item of items) {
-      const card = node("article", undefined, `evidence-item severity-${item.severity}`);
+      const card = node(
+        "article",
+        undefined,
+        `evidence-item severity-${item.severity}`,
+      );
       const header = node("div", undefined, "evidence-header");
       header.append(
-        node("span", String(item.rule_id).replace(/[_-]+/g, " "), "evidence-rule"),
-        node("span", `${item.points_delta > 0 ? "+" : ""}${item.points_delta}`, `evidence-points ${item.points_delta > 0 ? "positive" : "zero"}`),
+        node(
+          "span",
+          String(item.rule_id).replace(/[_-]+/g, " "),
+          "evidence-rule",
+        ),
+        node(
+          "span",
+          `${item.points_delta > 0 ? "+" : ""}${item.points_delta}`,
+          `evidence-points ${item.points_delta > 0 ? "positive" : "zero"}`,
+        ),
       );
       card.append(header);
       card.append(node("p", item.message, "evidence-message"));
@@ -436,7 +505,9 @@ function renderEvidence(evidence) {
 function renderBulletLab(suggestions, currentText) {
   const container = byId("bullet-lab");
   container.replaceChildren();
-  const weakBullets = suggestions.filter((s) => s.original && s.original.trim());
+  const weakBullets = suggestions.filter(
+    (s) => s.original && s.original.trim(),
+  );
   if (!weakBullets.length) {
     container.append(node("p", "No weak bullets to rewrite.", "empty-copy"));
     return;
@@ -520,14 +591,17 @@ function renderBulletLab(suggestions, currentText) {
       try {
         const response = await fetch("/api/rewrite-score", {
           method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({text: newText}),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: newText }),
         });
         if (!response.ok) throw new Error("Re-score failed");
         const result = await response.json();
         applyBtn.textContent = "Applied";
         applyBtn.disabled = true;
-        say(byId("report-status"), `Re-scored: overall ${result.overall} (was ${document.getElementById("score-value").textContent})`);
+        say(
+          byId("report-status"),
+          `Re-scored: overall ${result.overall} (was ${document.getElementById("score-value").textContent})`,
+        );
       } catch (error) {
         say(byId("report-status"), error.message, true);
       }
@@ -561,10 +635,13 @@ function renderSkillAudit(skillAudit) {
     statusCell.append(statusBadge(item.status));
     row.append(
       node("td", item.skill),
-      node("td", item.category.charAt(0).toUpperCase() + item.category.slice(1)),
+      node(
+        "td",
+        item.category.charAt(0).toUpperCase() + item.category.slice(1),
+      ),
       statusCell,
       node("td", item.evidence_line ? item.evidence_line.slice(0, 60) : "—"),
-      node("td", item.suggestion || "—")
+      node("td", item.suggestion || "—"),
     );
     tbody.append(row);
   }
@@ -584,7 +661,8 @@ function renderSkimSummary(skim) {
   score.append(node("strong", skim.score), node("span", "out of 100"));
   const seen = node("div", undefined, "skim-col");
   const seenList = node("ul");
-  for (const item of skim.seen_first) seenList.append(node("li", `${item.what} (${item.where})`));
+  for (const item of skim.seen_first)
+    seenList.append(node("li", `${item.what} (${item.where})`));
   seen.append(node("h4", "Likely seen first"), seenList);
   const missing = node("div", undefined, "skim-col");
   const missingList = node("ul");
@@ -608,14 +686,23 @@ function renderATSSimulation(sim) {
   for (const p of sim.profiles) {
     const card = node("article", undefined, "ats-profile");
     const header = node("div", undefined, "ats-profile-header");
-    const scoreClass = p.safety_score >= 80 ? "good" : p.safety_score >= 60 ? "warn" : "bad";
+    const scoreClass =
+      p.safety_score >= 80 ? "good" : p.safety_score >= 60 ? "warn" : "bad";
     header.append(
-      node("span", p.profile.charAt(0).toUpperCase() + p.profile.slice(1), "ats-profile-name"),
+      node(
+        "span",
+        p.profile.charAt(0).toUpperCase() + p.profile.slice(1),
+        "ats-profile-name",
+      ),
       node("span", `${p.safety_score}/100`, `ats-profile-score ${scoreClass}`),
     );
     card.append(header);
     card.append(node("div", p.extracted_text_preview, "ats-preview"));
-    const sectionsEl = node("div", `Sections detected: ${p.sections_detected.join(", ") || "none"}`, "ats-sections");
+    const sectionsEl = node(
+      "div",
+      `Sections detected: ${p.sections_detected.join(", ") || "none"}`,
+      "ats-sections",
+    );
     card.append(sectionsEl);
     if (p.parse_failures.length) {
       const failList = node("ul", undefined, "ats-failures");
@@ -636,8 +723,13 @@ function setupEvidenceFilters(evidence) {
   filtersBound = true;
   for (const btn of document.querySelectorAll(".filter-chip")) {
     btn.addEventListener("click", () => {
-      currentFilter = { dim: btn.dataset.dim || "all", sev: btn.dataset.sev || "all" };
-      document.querySelectorAll(".filter-chip").forEach((b) => b.classList.remove("active"));
+      currentFilter = {
+        dim: btn.dataset.dim || "all",
+        sev: btn.dataset.sev || "all",
+      };
+      document
+        .querySelectorAll(".filter-chip")
+        .forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       renderEvidence(evidenceData);
     });

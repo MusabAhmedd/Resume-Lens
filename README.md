@@ -133,19 +133,23 @@ render.yaml            Render Blueprint example
 .github/workflows/ci.yml  Lint, tests, rules evaluation, browser and Compose checks
 ```
 
-## Enable live AI (GroqCloud)
+## Enable live AI (Groq + Gemini)
 
-Get a key from [GroqCloud](https://console.groq.com/keys) and check your [rate limits](https://console.groq.com/docs/rate-limits). `openai/gpt-oss-20b` is the model ID on GroqCloud. **No OpenAI API key, OpenAI billing, Gemini key, or Gemini SDK is used.** The model must support [Groq JSON Schema outputs](https://console.groq.com/docs/structured-outputs).
+The app can distribute the five review stages between Groq and Gemini. Groq handles skills,
+structure, and job-description matching; Gemini handles experience and ATS. If one provider fails,
+that stage falls back to the other provider before local rules are used.
 
 | Setting | Meaning |
 |---|---|
-| `GROQ_API_KEY` | Optional secret, server-side only. Unset or blank uses the deterministic local rubric. The guided SAMPLE never calls Groq. |
+| `GROQ_API_KEY` | Optional Groq secret, server-side only. |
 | `OPENAI_CHAT_MODEL` | Groq model ID; defaults to `openai/gpt-oss-20b`. The legacy name follows the brief, not the API provider. |
+| `GEMINI_API_KEY` | Optional Gemini secret, server-side only. |
+| `GEMINI_CHAT_MODEL` | Gemini model ID; defaults to `gemini-3.1-flash-lite`. |
 | `TRUST_PROXY` | Default `0`. Only enable when exactly one trusted proxy strips/replaces forwarding headers, and the app cannot be reached directly. |
 | `HOST_PORT` | Optional Compose host port; default `8000`. |
 | `PORT` | Container listener; set by the hosting environment. Compose uses `8000`. |
 
-For Compose, copy `.env.example` to `.env`, add the key locally, and recreate the service. For a native run, export the key first. Do not paste the key in chat, commit it, expose it to the browser, or pass it as a Docker build argument. An AI-enabled server requires a per-upload `ai_consent` choice. `1` authorizes transmission of redacted resume/JD text to Groq; `0` keeps analysis local. The browser checkbox starts unchecked and sends `0` unless selected. Missing consent on an AI-enabled server is rejected. Redaction is not anonymization. API clients must obtain informed consent before setting `1`.
+For Compose, copy `.env.example` to `.env`, add the keys locally, and recreate the service. For a native run, export the keys first. Do not paste a key in chat, commit it, expose it to the browser, or pass it as a Docker build argument. An AI-enabled server requires a per-upload `ai_consent` choice. `1` authorizes transmission of redacted resume/JD text to the configured provider(s); `0` keeps analysis local. The browser checkbox starts unchecked and sends `0` unless selected. Missing consent on an AI-enabled server is rejected. Redaction is not anonymization. API clients must obtain informed consent before setting `1`.
 
 ## API reference
 

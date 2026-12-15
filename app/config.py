@@ -17,6 +17,8 @@ class Config:
             "TRUST_PROXY": os.getenv("TRUST_PROXY", "0") == "1",
             "GROQ_API_KEY": os.getenv("GROQ_API_KEY", "").strip(),
             "OPENAI_CHAT_MODEL": os.getenv("OPENAI_CHAT_MODEL", "openai/gpt-oss-20b"),
+            "GEMINI_API_KEY": os.getenv("GEMINI_API_KEY", "").strip(),
+            "GEMINI_CHAT_MODEL": os.getenv("GEMINI_CHAT_MODEL", "gemini-3.1-flash-lite"),
         }
 
 

@@ -110,7 +110,7 @@ def evaluate() -> Response:
     if analyzer is not None and consent is None:
         return error_response(
             "consent_required",
-            "Send ai_consent=1 to allow Groq analysis or ai_consent=0 for rules-only analysis.",
+            "Send ai_consent=1 to allow configured provider analysis or ai_consent=0 for rules-only analysis.",
             400,
         )
     if consent != "1":
